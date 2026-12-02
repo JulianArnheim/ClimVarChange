@@ -1,6 +1,7 @@
 """
 Preprocess the Pan-Arctic Ice Modeling and Assimilation System (PIOMAS) assimilative ice-ocean model
-monthly Sea Ice Concentration (SIC) from the University of Washington Polar Science Center
+monthly Sea Ice Concentration (SIC) from the University of Washington Polar Science Center, regridded for maps,
+with Sea Ice Area (SIA) and Extent (SIE) computed on the native model grid
 
 Notes
 -----
@@ -74,6 +75,25 @@ land = (all_data >= .999).all(axis=0)
 all_data[:, land] = 0
 print(f'\nConcatenated all years -> shape: {all_data.shape}, land cells set to 0: {int(land.sum())} of {land.size}\n')
 
+### Native-grid cell areas on the WGS84 ellipsoid, the cross product of the grid-index derivatives of the Earth-centered cell positions
+R_eq, R_polar = 6378137.0, 6356752.3  # equatorial and polar radii [m]
+e2 = 1 - (R_polar**2 / R_eq**2)  # first eccentricity squared
+phi, lam = np.deg2rad(lats.astype(np.float64)), np.deg2rad(lons.astype(np.float64))
+N = R_eq / np.sqrt(1 - e2 * np.sin(phi) ** 2)  # prime vertical radius of curvature [m]
+xyz = np.stack([N * np.cos(phi) * np.cos(lam),
+                N * np.cos(phi) * np.sin(lam),
+                N * (1 - e2) * np.sin(phi)], axis=-1)  # Earth-centered cell positions [m]
+dxyz_i, dxyz_j = np.gradient(xyz, axis=0), np.gradient(xyz, axis=1)  # cell edge vectors along the two grid axes [m]
+cell_area = np.linalg.norm(np.cross(dxyz_i, dxyz_j), axis=-1)  # [m²]
+print(f'Native grid ocean area: {cell_area[~land].sum() / 1e12:.2f} million km²')
+
+### Sea ice area on the native grid, where land is 0 [million km²]
+SIA = (all_data * cell_area).sum(axis=(1, 2)) / 1e12
+
+### Sea ice extent on the native grid, the area of cells with at least 15% concentration [million km²]
+SIE = ((all_data >= .15) * cell_area).sum(axis=(1, 2)) / 1e12
+print(f'Native grid mean SIA {SIA.mean():.2f} and SIE {SIE.mean():.2f} million km²\n')
+
 ### Regrid the valid PIOMAS domain to .25° grid
 valid_idx = np.where(lats >= 45.0)  # only consider PIOMAS domain ~45–90°N for interpolation
 regridded_data = np.full((ntime, len(target_lats), len(target_lons)), np.nan, dtype=np.float32)
@@ -89,8 +109,13 @@ if months.size != ntime:
     raise ValueError(f'Mismatch between time steps ({ntime}) and generated months ({months.size})')
 
 ### Create xarray Dataset
-ds = xr.Dataset({var: (('time', 'latitude', 'longitude'), regridded_data)}, coords={'time': months, 'latitude': target_lats, 'longitude': target_lons})
-ds[var].attrs = {'long_name': 'Sea ice concentration', 'units': 'fraction'}
+ds = xr.Dataset({var: (('time', 'latitude', 'longitude'), regridded_data),
+                 'SIA': ('time', SIA.astype(np.float32)),
+                 'SIE': ('time', SIE.astype(np.float32))},
+                coords={'time': months, 'latitude': target_lats, 'longitude': target_lons})
+ds[var].attrs = {'long_name': 'Sea ice concentration, linearly regridded for maps', 'units': 'fraction'}
+ds['SIA'].attrs = {'long_name': 'Sea ice area on the native PIOMAS grid', 'units': 'million km2'}
+ds['SIE'].attrs = {'long_name': 'Sea ice extent (concentration of at least 15%) on the native PIOMAS grid', 'units': 'million km2'}
 
 ### Save to NetCDF
 ds.to_netcdf(output_file)

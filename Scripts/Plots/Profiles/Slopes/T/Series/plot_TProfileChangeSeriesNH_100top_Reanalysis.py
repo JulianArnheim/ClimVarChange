@@ -16,6 +16,28 @@ import os
 import time
 import xarray as xr
 
+def annual_zonal_means(var, data, first_year, text_months, text_longitudes, mons, lon_func):
+    filename = os.path.join(data_dir, f'ERA5_Global_{first_year}-{year_max}_{var}Profile_{text_months}_{text_longitudes}_AnnualZonalMeans.nc')
+    if os.path.exists(filename):
+        print(f'Using Previously Computed ERA5 {var} Annual Zonal Means')
+        ds = xr.open_dataset(filename)
+        return ds.rename({'winter_year': 'year'}) if 'winter_year' in ds else ds
+    print(f'File being made: {filename}')
+    ds, full_year = None, year_min + 1 if text_months == 'DJF' else year_min  # DJF starts in 1941 because December 1939 is unavailable
+    decade_files = [os.path.join(data_dir, f'ERA5_Global_{max(y, full_year)}-{min(y + 9, year_max)}_TProfile_{text_months}_{text_longitudes}_AnnualZonalMeans.nc') for y in range(year_min, 2030, 10)]
+    if first_year > full_year:  # later start years are sliced from the full-record zonal means instead of re-reading the monthly data
+        ds = annual_zonal_means(var, data, full_year, text_months, text_longitudes, mons, lon_func).sel(year=slice(first_year, year_max))
+    elif var == 'T' and all(os.path.exists(file) for file in decade_files):  # decade caches from calc_CCIs hold the same masked zonal means
+        decades = xr.concat([xr.open_dataset(file) for file in decade_files], dim='year').sortby('year').drop_duplicates('year')
+        ds = decades if decades['year'].size == year_max - full_year + 1 and decades['t'].notnull().any() and decades['t'].sel(level=1000, latitude=-90).isnull().all() else None  # complete and masked
+    if ds is None:
+        data_sel = data.sel(time=data['time'].dt.month.isin(mons)).where(lon_func(data['longitude']), drop=True)
+        season_year = data_sel['time'].dt.year + (data_sel['time'].dt.month == 12) * (text_months == 'DJF')  # December counts toward the following DJF
+        ds = data_sel.mean(dim='longitude').assign_coords(year=('time', season_year.data)).groupby('year').mean(dim='time').sel(year=slice(full_year, year_max))
+    ds.to_netcdf(filename)
+    print(f'Saved {filename}, the ERA5 {var} Annual Zonal Means')
+    return xr.open_dataset(filename)
+
 def format_time(seconds):
     hours, minutes = int(seconds // 3600), int((seconds % 3600) // 60)
     return '{:02d}:{:02d}:{:.2f}'.format(hours, minutes, seconds % 60)
@@ -41,12 +63,13 @@ year_min, year_max = 1940, 2025
 print(f'\n---- Global Warming ----\n')
 
 ### Load data
+surface_pressure = xr.open_dataset(os.path.join(data_dir, f'ERA5_Global_{year_min}-{year_max}_SP_Climatology.nc'))['SP']  # 1940–2025 mean surface pressure [hPa], masks levels below ground
 datat = []
 for start_year in range(year_min, 2030, 10):
     end_year = min(start_year + 9, year_max)
     filename = os.path.join(data_dir, f'ERA5_Global_{start_year}-{end_year}_TProfile_Monthly.nc')
     if os.path.exists(filename):
-        ds = xr.open_dataset(filename, chunks={'time': 12, 'latitude': 16, 'level': 10}).astype(np.float32)
+        ds = xr.open_dataset(filename, chunks={'time': 12, 'latitude': 16, 'level': 10}).astype(np.float32).where(lambda x: x['level'] <= surface_pressure)
         datat.append(ds)
         print(f'Loaded: {start_year}–{end_year}')
 if datat:
@@ -80,9 +103,11 @@ for sel_month, mons in months_options.items():
     ### First valid year
     first_year = year_min + 1 if text_months == 'DJF' else year_min
 
+    ### Annual zonal means over all longitudes (180°W–180°E)
+    annual_zonal_mean_datat = annual_zonal_means('T', datat, first_year, text_months, 'NH', mons, lambda lon: (lon >= 0) & (lon < 360))
+
     ### Loop through gap size
-    gap_sizes = [10, 20]
-    for gap in gap_sizes:
+    for gap in [10, 20]:
 
         ### Year periods
         yr_periods = [(start_year, year_max) for start_year in range(first_year, first_year + 4 * gap, gap)]
@@ -94,24 +119,10 @@ for sel_month, mons in months_options.items():
             print(f'{text_months} | {gap} year gaps | {"stippling" if stippling else "no stippling"}')
 
             ### Create figure
-            fig, axs = plt.subplots(1, 4, figsize=(6, 1.5), sharex=True, sharey=True)
+            fig, axs = plt.subplots(1, 4, figsize=(6, 1.5), sharex=True, sharey=True, subplot_kw={'facecolor': 'gray'})  # gray where there is no data, such as levels below ground
 
             ### Loop through each initial year option
             for i, (yr_start, yr_end) in enumerate(yr_periods):
-
-                ### Month specification, all longitudes (180°W–180°E)
-                datat_season = datat.sel(time=datat['time'].dt.month.isin(mons))
-                lon_range = (datat.longitude >= 0) & (datat.longitude < 360)
-
-                ### Process seasonal mean
-                if text_months == 'DJF':
-                    full_year_min = year_min + 1
-                    winter_year = xr.where(datat_season['time'].dt.month == 12, datat_season['time'].dt.year + 1, datat_season['time'].dt.year)
-                    annual_zonal_mean_datat = datat_season.sel(longitude=lon_range).mean(dim='longitude').assign_coords(winter_year=('time', winter_year.data))
-                    annual_zonal_mean_datat = annual_zonal_mean_datat.groupby('winter_year').mean(dim='time').sel(winter_year=slice(full_year_min, year_max)).rename({'winter_year': 'year'})
-                else:
-                    full_year_min = year_min
-                    annual_zonal_mean_datat = datat_season.groupby('time.year').mean(dim='time').sel(longitude=lon_range).mean(dim='longitude')
 
                 ### Calculate and save annual zonal mean slopes
                 T_slopes_filename = os.path.join(data_dir, f'ERA5_Global_{yr_start}-{yr_end}_TProfile_Slopes_{text_months}_NH.nc')
@@ -119,7 +130,6 @@ for sel_month, mons in months_options.items():
                 if os.path.exists(T_slopes_filename) and os.path.exists(T_pvalues_filename):
                     T_slopes, T_pvalues = xr.open_dataset(T_slopes_filename), xr.open_dataset(T_pvalues_filename)
                     print(f'Using Previously Computed ERA5 NH Zonal Mean Slopes and P-Values')
-
                 else:
                     print(f'Files being made: {T_slopes_filename} & {T_pvalues_filename}')
                     annual_zonal_mean_datat_subset = annual_zonal_mean_datat.sel(year=slice(yr_start, yr_end))
@@ -135,14 +145,10 @@ for sel_month, mons in months_options.items():
                 sig_threshold = 2 * .05  # alpha_FDR = 0.10 controls field significance at the 95% confidence level (Wilks 2016)
                 weights = np.cos(np.deg2rad(T_pvalues['latitude'].values))[None, :] * np.abs(np.gradient(T_pvalues['level'].values))[:, None]  # area and pressure-thickness weights
                 weights /= np.nanmean(weights)
-                weights_2d = np.broadcast_to(weights, T_pvalues['t'].shape)
-                p = T_pvalues['t'].where((T_pvalues['level'] >= 100) & (T_pvalues['latitude'] >= 0)).values.flatten()  # plotted domain only
-                w = weights_2d.flatten()
+                p, w = T_pvalues['t'].where((T_pvalues['level'] >= 100) & (T_pvalues['latitude'] >= 0)).values.flatten(), np.broadcast_to(weights, T_pvalues['t'].shape).flatten()  # plotted domain
                 p, w = p[np.isfinite(p)], w[np.isfinite(p)]
-                order = np.argsort(p)
-                p_sorted, w_sorted = p[order], w[order]
-                threshold = np.cumsum(w_sorted) / np.sum(w_sorted) * sig_threshold
-                passed = p_sorted <= threshold
+                p_sorted, w_sorted = p[np.argsort(p)], w[np.argsort(p)]
+                passed = p_sorted <= (np.cumsum(w_sorted) / np.sum(w_sorted) * sig_threshold)
                 cutoff = p_sorted[np.max(np.where(passed))] if np.any(passed) else .0
                 valid_pvalues = np.where(np.isfinite(T_pvalues['t']), T_pvalues['t'], np.nan)
                 pvalues_fdr = xr.DataArray(valid_pvalues, dims=['level', 'latitude'], coords={'level': T_pvalues['level'], 'latitude': T_pvalues['latitude']}, name='t')
@@ -172,12 +178,10 @@ for sel_month, mons in months_options.items():
                     ax.tick_params(axis='y', which='both', left=False, labelleft=False)
 
                 ### Colorbar
-                cmap = plt.get_cmap('RdBu_r')
-                levels = np.arange(-1, 1.1, .1)
-                value_positions = np.concatenate([[-1], levels, [1]])
+                cmap, levels = plt.get_cmap('RdBu_r'), np.arange(-1, 1.1, .1)
 
                 ### Plot
-                norm = mcolors.BoundaryNorm(value_positions, cmap.N)
+                norm = mcolors.BoundaryNorm(np.concatenate([[-1], levels, [1]]), cmap.N)
                 im = ax.contourf(T_slopes['latitude'], T_slopes['level'], T_slopes.t, levels=levels, cmap=cmap, norm=norm, extend='both')
 
                 ### Stippling
@@ -185,10 +189,8 @@ for sel_month, mons in months_options.items():
                     X, Y = np.meshgrid(pvalues_fdr['latitude'], pvalues_fdr['level'])
                     ax.contourf(X, Y, np.where(sig_mask.values, 1, np.nan), levels=[.5, 1.5], hatches=['.....'], colors='none', zorder=3)
 
-                ### Title
+                ### Title and labels
                 ax.set_title(rf'\textbf{{{yr_start}–{yr_end}}}', fontsize=7, y=.93)
-
-                ### Labels
                 ax.set_xlabel(r'\textbf{Latitude [°N]}', fontsize=5, color='k', labelpad=2)
             axs[0].set_ylabel(r'\textbf{Pressure [hPa]}', fontsize=5, color='k', labelpad=.5)
 
@@ -202,11 +204,9 @@ for sel_month, mons in months_options.items():
             cbar.outline.set_linewidth(.5)
             cbar.ax.set_xlabel(r'\textbf{Change in Temperature [°C decade\textsuperscript{-1}]}', fontsize=6, color='k', labelpad=1)
 
-            ### Title
+            ### Title and annotation
             season_prefix = '' if text_months == 'ANNUAL' else f'{text_months} '
             plt.suptitle(f'{season_prefix}Temperature Trend ($dT/dt$)', fontsize=9, color='k', y=.99)
-
-            ### Annotation
             if stippling:
                 plt.text(1, -.87, r'\textbf{\textit{Stippling indicates trends are significant at the 95\% confidence level following area- and pressure-weighted FDR correction}}',
                          fontsize=2, rotation='horizontal', ha='right', color=stip_color, alpha=1, transform=ax.transAxes, va='bottom')
@@ -215,7 +215,7 @@ for sel_month, mons in months_options.items():
             stippling_suffix = '' if stippling else '_no_stippling'
             save_fig_dir = fig_dir if stippling else os.path.join(fig_dir, 'no_stippling')
             plt.subplots_adjust(left=.045, right=.99, bottom=.37, top=.78, wspace=.1)
-            plt.savefig(os.path.join(save_fig_dir, f'Reanalysis_{full_year_min}–{year_max}_{gap}yr_TProfileSlope_100top_{text_months}_NH_4{stippling_suffix}.png'), dpi=1000)
+            plt.savefig(os.path.join(save_fig_dir, f'Reanalysis_{first_year}–{year_max}_{gap}yr_TProfileSlope_100top_{text_months}_NH_4{stippling_suffix}.png'), dpi=1000)
             plt.close()
 
             ### Progress

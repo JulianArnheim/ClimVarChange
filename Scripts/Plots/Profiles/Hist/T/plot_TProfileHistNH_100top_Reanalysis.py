@@ -32,12 +32,13 @@ year_min, year_max, epoch_1 = 1940, 2025, (1981, 2010)
 print(f'\n---- Atmospheric Temperature Profile ----\n')
 
 ### Load data
+surface_pressure = xr.open_dataset(os.path.join(data_dir, f'ERA5_Global_{year_min}-{year_max}_SP_Climatology.nc'))['SP']  # 1940–2025 mean surface pressure [hPa], masks levels below ground
 datat = []
 for start_year in range(year_min, 2030, 10):
     end_year = min(start_year + 9, year_max)
     filename = os.path.join(data_dir, f'ERA5_Global_{start_year}-{end_year}_TProfile_Monthly.nc')
     if os.path.exists(filename):
-        ds = xr.open_dataset(filename, chunks={'time': 12, 'latitude': 16, 'level': 10}).astype(np.float32)
+        ds = xr.open_dataset(filename, chunks={'time': 12, 'latitude': 16, 'level': 10}).astype(np.float32).where(lambda x: x['level'] <= surface_pressure)
         datat.append(ds)
         print(f'Loaded: {start_year}–{end_year}')
 if datat:
@@ -94,7 +95,7 @@ for sel_month, mons in months_options.items():
     plt.rc('ytick', color='dimgray', labelcolor='k')
 
     ### Create figure
-    fig, ax = plt.subplots(figsize=(9, 5))
+    fig, ax = plt.subplots(figsize=(9, 5), subplot_kw={'facecolor': 'gray'})  # gray where there is no data, such as levels below ground
 
     ### Spines
     for side in ['top', 'right', 'bottom', 'left']:
@@ -124,8 +125,7 @@ for sel_month, mons in months_options.items():
     im = ax.contourf(mean_profile['latitude'], mean_profile['level'], mean_profile.t, levels=np.arange(-90, 31, 5), cmap=plt.get_cmap('RdBu_r'), norm=norm, extend='both', zorder=0)
 
     ### Colorbar
-    ticks = np.arange(-90, 31, 10)
-    cbar = plt.colorbar(im, ax=ax, orientation='horizontal', aspect=40, pad=.15, shrink=.8)
+    ticks, cbar = np.arange(-90, 31, 10), plt.colorbar(im, ax=ax, orientation='horizontal', aspect=40, pad=.15, shrink=.8)
     cbar.ax.tick_params(labelsize=12, labelright=True, labelleft=False, right=True, left=False, color='dimgray')
     cbar.set_ticks(ticks, labels=[str(i) for i in ticks])
     cbar.ax.minorticks_off()

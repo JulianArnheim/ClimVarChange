@@ -16,6 +16,28 @@ import os
 import time
 import xarray as xr
 
+def annual_zonal_means(var, data, first_year, text_months, text_longitudes, mons, lon_func):
+    filename = os.path.join(data_dir, f'ERA5_Global_{first_year}-{year_max}_{var}Profile_{text_months}_{text_longitudes}_AnnualZonalMeans.nc')
+    if os.path.exists(filename):
+        print(f'Using Previously Computed ERA5 {var} Annual Zonal Means')
+        ds = xr.open_dataset(filename)
+        return ds.rename({'winter_year': 'year'}) if 'winter_year' in ds else ds
+    print(f'File being made: {filename}')
+    ds, full_year = None, year_min + 1 if text_months == 'DJF' else year_min  # DJF starts in 1941 because December 1939 is unavailable
+    decade_files = [os.path.join(data_dir, f'ERA5_Global_{max(y, full_year)}-{min(y + 9, year_max)}_TProfile_{text_months}_{text_longitudes}_AnnualZonalMeans.nc') for y in range(year_min, 2030, 10)]
+    if first_year > full_year:  # later start years are sliced from the full-record zonal means instead of re-reading the monthly data
+        ds = annual_zonal_means(var, data, full_year, text_months, text_longitudes, mons, lon_func).sel(year=slice(first_year, year_max))
+    elif var == 'T' and all(os.path.exists(file) for file in decade_files):  # decade caches from calc_CCIs hold the same masked zonal means
+        decades = xr.concat([xr.open_dataset(file) for file in decade_files], dim='year').sortby('year').drop_duplicates('year')
+        ds = decades if decades['year'].size == year_max - full_year + 1 and decades['t'].notnull().any() and decades['t'].sel(level=1000, latitude=-90).isnull().all() else None  # complete and masked
+    if ds is None:
+        data_sel = data.sel(time=data['time'].dt.month.isin(mons)).where(lon_func(data['longitude']), drop=True)
+        season_year = data_sel['time'].dt.year + (data_sel['time'].dt.month == 12) * (text_months == 'DJF')  # December counts toward the following DJF
+        ds = data_sel.mean(dim='longitude').assign_coords(year=('time', season_year.data)).groupby('year').mean(dim='time').sel(year=slice(full_year, year_max))
+    ds.to_netcdf(filename)
+    print(f'Saved {filename}, the ERA5 {var} Annual Zonal Means')
+    return xr.open_dataset(filename)
+
 def format_time(seconds):
     hours, minutes = int(seconds // 3600), int((seconds % 3600) // 60)
     return '{:02d}:{:02d}:{:.2f}'.format(hours, minutes, seconds % 60)
@@ -41,13 +63,13 @@ year_min, year_max = 1940, 2025
 print(f'\n---- Global Warming ----\n')
 
 ### Load data
+surface_pressure = xr.open_dataset(os.path.join(data_dir, f'ERA5_Global_{year_min}-{year_max}_SP_Climatology.nc'))['SP']  # 1940–2025 mean surface pressure [hPa], masks levels below ground
 datat = []
 for start_year in range(year_min, 2030, 10):
     end_year = min(start_year + 9, year_max)
     filename = os.path.join(data_dir, f'ERA5_Global_{start_year}-{end_year}_TProfile_Monthly.nc')
     if os.path.exists(filename):
-        ds = xr.open_dataset(filename, chunks={'time': 12, 'latitude': 16, 'level': 10}).astype(np.float32)
-        datat.append(ds)
+        datat.append(xr.open_dataset(filename, chunks={'time': 12, 'latitude': 16, 'level': 10}).astype(np.float32).where(lambda x: x['level'] <= surface_pressure))
         print(f'Loaded: {start_year}–{end_year}')
 if datat:
     datat = xr.concat(datat, dim='time').sortby('time')
@@ -82,24 +104,7 @@ for start_year in range(year_min, 1990, 10):
             print(f'{first_year} | {text_months} | {text_longitudes}')
 
             ### Calculate and save annual zonal means
-            annual_zonal_mean_datat_filename = os.path.join(data_dir, f'ERA5_Global_{first_year}-{year_max}_TProfile_{text_months}_{text_longitudes}_AnnualZonalMeans.nc')
-            if os.path.exists(annual_zonal_mean_datat_filename):
-                annual_zonal_mean_datat = xr.open_dataset(annual_zonal_mean_datat_filename)
-                if 'winter_year' in annual_zonal_mean_datat:
-                    annual_zonal_mean_datat = annual_zonal_mean_datat.rename({'winter_year': 'year'})
-                print(f'Using Previously Computed ERA5 T Annual Zonal Means')
-            else:
-                print(f'File being made: {annual_zonal_mean_datat_filename}')
-                datat_sel = datat.sel(time=(datat['time'].dt.month.isin(mons) & (datat['time'].dt.year >= year_min))).where(lon_func(datat.longitude), drop=True)
-                if text_months == 'DJF':
-                    month, year = datat_sel['time'].dt.month, datat_sel['time'].dt.year
-                    winter_year = xr.where(month == 12, year + 1, xr.where((month == 1) | (month == 2), year, np.nan))
-                    datat_sel = datat_sel.assign_coords(winter_year=('time', winter_year.data)).where(~np.isnan(winter_year), drop=True)
-                    annual_zonal_mean_datat = datat_sel.mean(dim='longitude').groupby('winter_year').mean(dim='time').sel(winter_year=slice(start_year + 1, year_max)).rename({'winter_year': 'year'})
-                else:
-                    annual_zonal_mean_datat = datat_sel.mean(dim='longitude').groupby('time.year').mean(dim='time').sel(year=slice(start_year, year_max))
-                annual_zonal_mean_datat.to_netcdf(annual_zonal_mean_datat_filename)
-                print(f'Saved {annual_zonal_mean_datat_filename}, the ERA5 T Annual Zonal Means')
+            annual_zonal_mean_datat = annual_zonal_means('T', datat, first_year, text_months, text_longitudes, mons, lon_func)
 
             ### Calculate and save annual zonal mean slopes
             T_slopes_filename = os.path.join(data_dir, f'ERA5_Global_{first_year}-{year_max}_TProfile_Slopes_{text_months}_{text_longitudes}.nc')
@@ -109,10 +114,8 @@ for start_year in range(year_min, 1990, 10):
                 print(f'Using Previously Computed ERA5 T Annual Zonal Mean Slopes and P-Values')
             else:
                 print(f'Files being made: {T_slopes_filename} & {T_pvalues_filename}')
-                annual_zonal_mean_datat = annual_zonal_mean_datat.sel(year=slice(first_year, None))
-                years = annual_zonal_mean_datat['year'].values
                 with dask_config.set(**{'array.slicing.split_large_chunks': True}):
-                    T_slopes, T_pvalues = xr.apply_ufunc(slope_pvalue, years, annual_zonal_mean_datat, input_core_dims=[['year'], ['year']], output_core_dims=[[], []],
+                    T_slopes, T_pvalues = xr.apply_ufunc(slope_pvalue, annual_zonal_mean_datat['year'].values, annual_zonal_mean_datat, input_core_dims=[['year'], ['year']], output_core_dims=[[], []],
                                                          output_dtypes=[np.float32, np.float32], vectorize=True, dask='parallelized', dask_gufunc_kwargs={'allow_rechunk': True})
                 T_slopes.to_netcdf(T_slopes_filename)
                 T_pvalues.to_netcdf(T_pvalues_filename)
@@ -139,7 +142,7 @@ for start_year in range(year_min, 1990, 10):
             plt.rc('ytick', color='dimgray', labelcolor='k')
 
             ### Create figure
-            fig, ax = plt.subplots(figsize=(9, 5))
+            fig, ax = plt.subplots(figsize=(9, 5), subplot_kw={'facecolor': 'gray'})  # gray where there is no data, such as levels below ground
 
             ### Spines
             for side in ['top', 'right', 'bottom', 'left']:
@@ -151,8 +154,7 @@ for start_year in range(year_min, 1990, 10):
             xtick, zscale = np.arange(0, 91, 5), np.array([1000, 700, 500, 300, 200, 100])
             ax.tick_params(axis='both', direction='out', which='major', pad=3, width=2, color='dimgray')
             ax.xaxis.set_ticks_position('bottom'); ax.yaxis.set_ticks_position('left')
-            plt.yscale('log')
-            plt.minorticks_off()
+            plt.yscale('log'); plt.minorticks_off()
             plt.gca().invert_yaxis()
             ax.invert_yaxis()
             ax.set_xticks(xtick); ax.set_yticks(zscale)
@@ -165,8 +167,7 @@ for start_year in range(year_min, 1990, 10):
 
             ### Custom color
             cmap, levels = plt.get_cmap('RdBu_r'), np.arange(-.5, .55, .05)
-            value_positions = np.concatenate([[-1], levels, [1]])
-            norm = mcolors.BoundaryNorm(value_positions, cmap.N)
+            norm = mcolors.BoundaryNorm(np.concatenate([[-1], levels, [1]]), cmap.N)
 
             ### Plot
             im = ax.contourf(T_slopes['latitude'], T_slopes['level'], T_slopes.t, norm=norm, cmap=cmap, levels=levels, extend='both')
@@ -174,8 +175,7 @@ for start_year in range(year_min, 1990, 10):
             ### Colorbar
             cbar = plt.colorbar(im, ax=ax, orientation='horizontal', aspect=40, pad=.16, shrink=.8)
             cbar.ax.tick_params(labelsize=12, labelright=True, labelleft=False, right=True, left=False, color='dimgray')
-            cbar.ax.set_xticks(np.linspace(-.5, .5, 11))
-            cbar.ax.set_xticklabels(['-.5', '-.4', '-.3', '-.2', '-.1', '0', '+.1', '+.2', '+.3', '+.4', '+.5'], color='k')
+            cbar.ax.set_xticks(np.linspace(-.5, .5, 11)); cbar.ax.set_xticklabels(['-.5', '-.4', '-.3', '-.2', '-.1', '0', '+.1', '+.2', '+.3', '+.4', '+.5'], color='k')
             cbar.ax.minorticks_off()
             cbar.ax.set_xlabel(r'\textbf{Change in Temperature [°C decade\textsuperscript{-1}]}', fontsize=18, color='k', labelpad=4)
 

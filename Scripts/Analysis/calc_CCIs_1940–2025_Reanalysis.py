@@ -43,6 +43,9 @@ year_min, year_max = 1940, 2025
 
 print(f'\n---- Climate Change Indices (CCIs) ----\n')
 
+### Load mean surface pressure to mask pressure levels below ground
+surface_pressure = xr.open_dataset(os.path.join(data_dir, f'ERA5_Global_{year_min}-{year_max}_SP_Climatology.nc'))['SP']
+
 ### Month and sector options
 months_options = {'1. ANNUAL': list(range(1, 13)), '2. DJF': [12, 1, 2], '3. JJA': [6, 7, 8]}
 longitudes_options = {'1. NH (180°W–180°E)': lambda lon: (lon >= 0) & (lon < 360),
@@ -66,8 +69,7 @@ for sel_month, mons in months_options.items():
         for start_year in range(year_min, 2030, 10):
 
             ### Define input and output year ranges
-            data_start_year = start_year
-            end_year = min(start_year + 9, year_max)
+            data_start_year, end_year = start_year, min(start_year + 9, year_max)
 
             ### DJF 1940 cannot be computed because December 1939 is unavailable
             output_start_year = year_min + 1 if text_months == 'DJF' and start_year == year_min else start_year
@@ -89,7 +91,7 @@ for sel_month, mons in months_options.items():
                 continue
 
             ### Load monthly temperature profile data
-            ds = xr.open_dataset(monthly_file, chunks='auto', engine='netcdf4')
+            ds = xr.open_dataset(monthly_file, chunks='auto', engine='netcdf4').where(lambda x: x['level'] <= surface_pressure)
             lon_coord = 'longitude' if 'longitude' in ds.coords else 'lon'
 
             ### Compute annual zonal mean for select months and longitudes
@@ -102,7 +104,7 @@ for sel_month, mons in months_options.items():
                 if start_year > year_min:
                     prev_file = os.path.join(data_dir, f'ERA5_Global_{start_year - 10}-{start_year - 1}_TProfile_Monthly.nc')
                     if os.path.exists(prev_file):
-                        prev_ds = xr.open_dataset(prev_file, chunks='auto', engine='netcdf4')
+                        prev_ds = xr.open_dataset(prev_file, chunks='auto', engine='netcdf4').where(lambda x: x['level'] <= surface_pressure)
                         prev_ds = prev_ds.sel(time=prev_ds['time.month'] == 12, **{lon_coord: lon_func(prev_ds[lon_coord])})
                         ds = xr.concat([prev_ds, ds], dim='time')
 
@@ -178,10 +180,8 @@ for sel_month, mons in months_options.items():
                 region_data = level_weighted_mean(cosine_weighted_spatial_mean(region_data))
             ### Upper troposphere temperature gradient (UPTG)
             elif region == 'UPTG':
-                u_trop = mean_profile.sel(latitude=slice(20, -20), level=slice(400, 150))
-                u_arctic = mean_profile.sel(latitude=slice(90, 65), level=slice(400, 150))
-                u_trop_mean = level_weighted_mean(cosine_weighted_spatial_mean(u_trop))
-                u_arctic_mean = level_weighted_mean(cosine_weighted_spatial_mean(u_arctic))
+                u_trop, u_arctic = mean_profile.sel(latitude=slice(20, -20), level=slice(400, 150)), mean_profile.sel(latitude=slice(90, 65), level=slice(400, 150))
+                u_trop_mean, u_arctic_mean = level_weighted_mean(cosine_weighted_spatial_mean(u_trop)), level_weighted_mean(cosine_weighted_spatial_mean(u_arctic))
                 region_data = u_trop_mean - u_arctic_mean
             ### Lower troposphere temperature gradient (LOTG)
             elif region == 'LOTG':

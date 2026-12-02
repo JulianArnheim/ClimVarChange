@@ -197,7 +197,7 @@ for start_year, end_year in epochs:
         ####################################
         ### Middle panel : Duration PDFs ###
         ####################################
-        gamma_params, x_fit = {}, np.linspace(0, 25, 400)
+        gamma_params, x_fit, rng = {}, np.linspace(0, 25, 400), np.random.default_rng(0)
         for idx, ax in enumerate(pdf_axes):
             regime, x0 = cluster_order[idx], 2.5  # persistence minimum (3 days) less a half-day continuity correction
             data = np.asarray(durations[regime])
@@ -209,6 +209,8 @@ for start_year, end_year in epochs:
             ### Gamma fit shifted by x0
             alpha, _, theta = gamma.fit(data - x0, floc=0)
             gamma_params[regime] = (alpha, theta)
+            alpha_ci = np.percentile([gamma.fit(rng.choice(data - x0, data.size), floc=0)[0] for _ in range(1000)], [2.5, 97.5])  # bootstrap 95% CI on alpha
+            print(f'    {regime}: n = {data.size}, alpha = {alpha:.2f} (95% bootstrap CI {alpha_ci[0]:.2f}–{alpha_ci[1]:.2f}), mean duration = {alpha * theta + x0:.1f} days')
             pdf = gamma.pdf(x_fit - x0, a=alpha, loc=0, scale=theta)
             pdf[x_fit < x0] = np.nan
             ax.plot(x_fit, pdf, 'k--', lw=1.6)
@@ -236,8 +238,8 @@ for start_year, end_year in epochs:
             ### Gamma fit annotations
             gamma_vars = f'$\\alpha$ = {alpha:.1f}\n$\\theta$ = {theta:.1f}'
             ax.text(.9, .93, gamma_vars, transform=ax.transAxes, ha='right', va='top', fontsize=9, bbox=dict(facecolor='w', edgecolor='none', alpha=1))
-            ax.text(.9, .73, f'$x_0$ = 3.0', transform=ax.transAxes, ha='right', va='top', fontsize=9, color='gray')
-            ax.text(.9, .5, rf'$\mu$ = $\alpha$$\theta$ = {alpha * theta:.1f}', transform=ax.transAxes, ha='right', va='top', fontsize=9, color='k')
+            ax.text(.9, .73, f'$x_0$ = {x0:.1f}', transform=ax.transAxes, ha='right', va='top', fontsize=9, color='gray')
+            ax.text(.9, .55, rf'$\mu$ = $\alpha$$\theta$ + $x_0$ = {alpha * theta + x0:.1f}', transform=ax.transAxes, ha='right', va='top', fontsize=9, color='k')
 
         #######################################
         ### Right panel : Transition Matrix ###
@@ -270,10 +272,8 @@ for start_year, end_year in epochs:
         ### Percentages
         for i in range(4):
             for j in range(4):
-                value = transition_matrix[i, j]
-                if i == j:
-                    continue
-                matrix_ax.text(j, i, f'{value:.1f}', ha='center', va='center', fontsize=10, color='k' if value > 50 else 'w')
+                if i != j:
+                    matrix_ax.text(j, i, f'{transition_matrix[i, j]:.1f}', ha='center', va='center', fontsize=10, color='k' if transition_matrix[i, j] > 50 else 'w')
 
         ### Transition colorbar
         tick_levels = np.arange(0, 51, 10)

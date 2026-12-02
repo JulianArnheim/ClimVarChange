@@ -120,7 +120,8 @@ for sel_month, mons in months_options.items():
     cbar.ax.tick_params(labelsize=10, colors='k', labelright=True, labelleft=False, right=True, left=False)
     cbar.ax.set_xticks(np.linspace(-2, 2, 5))
     cbar.ax.set_xticklabels(['-2', '-1', '0', '+1', '+2'])
-    cbar.ax.xaxis.set_ticks_position('bottom'); cbar.ax.xaxis.set_label_position('bottom')
+    cbar.ax.xaxis.set_ticks_position('bottom')
+    cbar.ax.xaxis.set_label_position('bottom')
     cbar.ax.set_xlabel(r'\textbf{Difference in Sea Ice Thickness [m]}', fontsize=13, color='k', labelpad=8)
     cbar.outline.set_edgecolor('k')
     cbar.outline.set_linewidth(.8)
@@ -130,10 +131,9 @@ for sel_month, mons in months_options.items():
 
     ### Annotations
     season_prefix = '' if text_months == 'ANNUAL' else f'{text_months} '
-    plt.text(1, 1.04, rf'\textbf{{{season_prefix}{epoch_1[0]}–{epoch_1[1]} to {epoch_2[0]}–{epoch_2[1]}}}', fontsize=10, rotation='horizontal',
-             ha='right', va='top', transform=ax.transAxes)
-    plt.text(.02, .98, rf'\textbf{{{mean_val:.2f} m}}', fontsize=9, rotation='horizontal', ha='left', va='top', transform=ax.transAxes,
-             bbox=dict(facecolor='w', edgecolor='k', boxstyle='round,pad=0.2'), zorder=6)
+    plt.text(1, 1.04, rf'\textbf{{{season_prefix}{epoch_1[0]}–{epoch_1[1]} to {epoch_2[0]}–{epoch_2[1]}}}', fontsize=10, rotation='horizontal', ha='right', va='top', transform=ax.transAxes)
+    annotation = rf'\textbf{{{mean_val:.2f} m}}'
+    plt.text(.02, .98, annotation, fontsize=9, rotation='horizontal', ha='left', va='top', transform=ax.transAxes, bbox=dict(facecolor='w', edgecolor='k', boxstyle='round,pad=0.2'), zorder=6)
 
     ### Ensure outline is on top
     ax.add_patch(Rectangle((0, 0), 1, 1, transform=ax.transAxes, facecolor='none', edgecolor='k', linewidth=1.2, zorder=10))

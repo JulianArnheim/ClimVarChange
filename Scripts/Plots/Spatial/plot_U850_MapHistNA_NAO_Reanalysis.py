@@ -5,8 +5,8 @@ anomalies, 35–45°N minus 55–70°N means over 70–10°W), from ERA5 reanaly
 
 Notes
 -----
-    Data : https://cds.climate.copernicus.eu/cdsapp#!/search?type=dataset
-    Data : https://psl.noaa.gov/data/timeseries/daily/NAO/
+    Data : (ERA5) https://cds.climate.copernicus.eu/cdsapp#!/search?type=dataset
+    Data : (NOAA) https://psl.noaa.gov/data/timeseries/daily/NAO/
     Author : Julian B Arnheim
 """
 
@@ -41,15 +41,16 @@ lev = 850
 
 print(f'\n---- North Atlantic Oscillation (NAO) ----\n')
 
-### Load zonal wind data
+### Load mean surface pressure and zonal wind data
+surface_pressure = xr.open_dataset(os.path.join(data_dir, f'ERA5_Global_{year_min}-{year_max}_SP_Climatology.nc'))['SP']  # 1940–2025 mean surface pressure [hPa], masks points below ground
+surface_pressure = surface_pressure.assign_coords(longitude=(surface_pressure['longitude'] + 180) % 360 - 180).sortby('longitude')  # −180–180° like the North Atlantic files
 datau_datasets = []
 for start_year in range(year_min, year_max + 1, 10):
     end_year = min(start_year + 9, year_max)
     filename = os.path.join(data_dir, f'ERA5_NA_{start_year}-{end_year}_U{lev}_Daily.nc')
     if os.path.exists(filename):
-        ds = xr.open_dataset(filename)['u']
-        ds_region = ds.sel(latitude=slice(70, 25), longitude=slice(-60, 0))
-        datau_datasets.append(ds_region)
+        ds_region = xr.open_dataset(filename)['u'].sel(latitude=slice(70, 25), longitude=slice(-60, 0))
+        datau_datasets.append(ds_region.where(surface_pressure.reindex_like(ds_region, method='nearest', tolerance=.01) >= lev))
         print(f'Loaded: {start_year}–{end_year}')
     else:
         print(f'File not found: {start_year}–{end_year}')
@@ -72,8 +73,7 @@ for start_yr, end_yr in epochs:
 
     ### Season specification of winds (U)
     datau_season = datau_time.sel(time=datau_time.time.dt.month.isin([12, 1, 2]))
-    month, year = datau_season.time.dt.month, datau_season.time.dt.year
-    winter_year = xr.where(month == 12, year + 1, year)
+    winter_year = xr.where(datau_season.time.dt.month == 12, datau_season.time.dt.year + 1, datau_season.time.dt.year)
     datau_season = datau_season.assign_coords(winter_year=('time', winter_year.data))
     datau_season = datau_season.sel(time=datau_season.winter_year.isin(range(start_yr, end_yr + 1)))
 
@@ -118,6 +118,7 @@ for start_yr, end_yr in epochs:
         ### Plot
         x, y = np.meshgrid(mean_map.longitude, mean_map.latitude)
         cf = ax.contourf(x, y, mean_map, levels=np.arange(-20, 20.01, 2), cmap=plt.get_cmap('PuOr', lut=192), transform=ccrs.PlateCarree(), extend='both')
+        ax.contourf(x, y, mean_map.isnull(), levels=[.5, 1.5], colors='gray', transform=ccrs.PlateCarree())  # gray only where winds are below ground
 
         ### Contours
         positive_contours = ax.contour(x, y, mean_map, levels=[12, 14, 16], colors='lightgray', linestyles='solid', linewidths=1, transform=ccrs.PlateCarree(), extend='both')
@@ -139,8 +140,7 @@ for start_yr, end_yr in epochs:
 
         ### Save figure
         plt.subplots_adjust(bottom=.01)
-        fig_path = os.path.join(fig_dir, f'Reanalysis_U{lev}_NA_{phase}_DJF_{start_yr}–{end_yr}.png')
-        plt.savefig(fig_path, dpi=1000)
+        plt.savefig(os.path.join(fig_dir, f'Reanalysis_U{lev}_NA_{phase}_DJF_{start_yr}–{end_yr}.png'), dpi=1000)
         plt.close()
 
     ### Progress

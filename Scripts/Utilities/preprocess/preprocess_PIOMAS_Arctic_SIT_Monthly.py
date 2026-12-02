@@ -75,7 +75,8 @@ print(f'\nConcatenated all years -> shape: {all_data.shape}\n')
 ### Regrid the valid PIOMAS domain to .25° grid
 valid_idx = np.where(lats >= 45.0)  # only consider PIOMAS domain ~45–90°N for interpolation
 regridded_data = np.full((ntime, len(target_lats), len(target_lons)), np.nan, dtype=np.float32)
-flat_points = np.column_stack(((90 - lats[valid_idx]) * np.cos(np.deg2rad(lons[valid_idx])), (90 - lats[valid_idx]) * np.sin(np.deg2rad(lons[valid_idx]))))
+valid_r, valid_lam = 90 - lats[valid_idx], np.deg2rad(lons[valid_idx])  # colatitude [°] and longitude [rad] of the valid PIOMAS points
+flat_points = np.column_stack((valid_r * np.cos(valid_lam), valid_r * np.sin(valid_lam)))
 for t in range(ntime):
     flat_values = all_data[t][valid_idx]
     regridded_data[t] = griddata(flat_points, flat_values, (target_xy.real, target_xy.imag), method='linear')
@@ -88,8 +89,7 @@ if months.size != ntime:
     raise ValueError(f'Mismatch between time steps ({ntime}) and generated months ({months.size})')
 
 ### Create xarray Dataset
-ds = xr.Dataset({'SIT': (('time', 'latitude', 'longitude'), regridded_data)},
-                coords={'time': months, 'latitude': target_lats, 'longitude': target_lons})
+ds = xr.Dataset({'SIT': (('time', 'latitude', 'longitude'), regridded_data)}, coords={'time': months, 'latitude': target_lats, 'longitude': target_lons})
 ds['SIT'].attrs = {'long_name': 'Sea ice thickness (grid-cell mean, values of .15 m or less masked)', 'units': 'm'}
 
 ### Save to NetCDF

@@ -91,7 +91,8 @@ ax.spines['left'].set_linewidth(2)
 ax.tick_params('both', length=5.5, width=2, which='major', color='dimgray', labelsize=12)
 
 ### Ticks
-plt.xticks(np.arange(1940, 2040, 10), np.arange(1940, 2040, 10), color='k')
+xticks = np.arange(1940, 2040, 10)
+plt.xticks(xticks, xticks, color='k')
 plt.yticks(np.arange(-1, 1, .1), map(str, np.arange(-1, 1, .1)), color='k')
 ax.yaxis.set_major_formatter(ticker.FuncFormatter(custom_formatter))
 
@@ -114,8 +115,7 @@ plt.title(r'\textbf{GLOBAL MEAN SEA SURFACE TEMPERATURE}', color='k', fontsize=2
 plt.xlabel(r'\textbf{Year}', fontsize=16, color='k', labelpad=10)
 plt.ylabel(r'\textbf{Sea Surface Temperature Anomaly [°C]}', fontsize=16, color='k', labelpad=10)
 plt.text(2025, -.39, rf'\textbf{{BASELINE: {epoch[0]}–{epoch[1]}, at $\sim${refmean_datat["sst"].values:,.1f}°C}}', fontsize=11, ha='right', color='k')
-l = plt.legend(shadow=False, fontsize=13, loc='upper center', bbox_to_anchor=(.5, 1), fancybox=True,
-               ncol=2, frameon=False)
+l = plt.legend(shadow=False, fontsize=13, loc='upper center', bbox_to_anchor=(.5, 1), fancybox=True, ncol=2, frameon=False)
 
 ### Save figure
 plt.tight_layout()

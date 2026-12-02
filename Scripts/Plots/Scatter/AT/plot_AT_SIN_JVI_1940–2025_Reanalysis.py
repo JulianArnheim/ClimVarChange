@@ -69,8 +69,7 @@ ax.yaxis.set_major_formatter(ticker.StrMethodFormatter('{x:g}'))
 for i in np.arange(0, 5.5, .1):
     plt.axvline(i, color='dimgray', linestyle='solid' if np.isclose(i * 2, round(i * 2)) else 'dotted', linewidth=.5, label='_nolegend_', zorder=3)
 for j in np.arange(10, 50, 1):
-    plt.axhline(
-        j, color='dimgray', linestyle='solid' if j % 5 == 0 else 'dotted', linewidth=.5, label='_nolegend_', zorder=3)
+    plt.axhline(j, color='dimgray', linestyle='solid' if j % 5 == 0 else 'dotted', linewidth=.5, label='_nolegend_', zorder=3)
 
 ### Load SIN data
 SIN_datasets = []
@@ -95,8 +94,9 @@ JVIs = xr.concat(JVI_datasets, dim='time')
 print(f'Concatenated JVIs\n')
 
 ### Process data
-SIN_data = SINs.sel(time=slice(f'{year_min}-01-01', f'{year_max}-12-31'))
-JVI_data = JVIs.sel(time=slice(f'{year_min}-01-01', f'{year_max}-12-31'))
+period = slice(f'{year_min}-01-01', f'{year_max}-12-31')
+SIN_data = SINs.sel(time=period)
+JVI_data = JVIs.sel(time=period)
 max_SIN = round(SIN_data['SIN_AT'].max().item(), 5)
 min_SIN = round(SIN_data['SIN_AT'].min().item(), 5)
 max_JVI = round(JVI_data['JVI_AT'].max().item(), 5)

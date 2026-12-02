@@ -33,8 +33,8 @@ if os.path.exists(input_file):
     print(f'Loaded: {input_file}')
 
     ### Rename valid_time to time and drop unwanted coordinates
-    ds = (ds.rename({'valid_time': 'time'}) if 'valid_time' in ds.coords else ds).drop_vars(
-        [v for v in ['number', 'expver'] if v in ds.coords])
+    drop_vars = [v for v in ['number', 'expver'] if v in ds.coords]
+    ds = (ds.rename({'valid_time': 'time'}) if 'valid_time' in ds.coords else ds).drop_vars(drop_vars)
 
     ### Convert coordinates that are float64 to float32
     float_coords = [c for c in ds.coords if ds[c].dtype == 'float64']

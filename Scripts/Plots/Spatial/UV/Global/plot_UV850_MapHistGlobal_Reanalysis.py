@@ -45,6 +45,7 @@ epoch = (1981, 2010)
 print(f'\n---- 850 hPa Wind (U850, V850) ----\n')
 
 ### Load data
+surface_pressure = xr.open_dataset(os.path.join(data_dir, f'ERA5_Global_{year_min}-{year_max}_SP_Climatology.nc'))['SP']  # 1940–2025 mean surface pressure [hPa], masks levels below ground
 components = ['U', 'V']
 data = {comp.lower(): [] for comp in components}
 for start_year in range(year_min, 2030, 10):
@@ -53,7 +54,7 @@ for start_year in range(year_min, 2030, 10):
     for comp in components:
         filename = os.path.join(data_dir, f'ERA5_Global_{start_year}-{end_year}_{comp}Profile_Monthly.nc')
         if os.path.exists(filename):
-            ds = xr.open_dataset(filename, chunks={'time': 120})
+            ds = xr.open_dataset(filename, chunks={'time': 120}).where(lambda x: x['level'] <= surface_pressure)
             da = ds[comp.lower()].sel(level=850).astype(np.float32)
             data[comp.lower()].append(da)
             loaded.append(comp)
@@ -107,7 +108,7 @@ for sel_month, mons in months_options.items():
 
     ### Create figure
     fig = plt.figure(figsize=(6, 4.5))
-    ax = fig.add_subplot(1, 1, 1, projection=ccrs.Robinson())
+    ax = fig.add_subplot(1, 1, 1, projection=ccrs.Robinson(), facecolor='gray')  # gray where there is no data, such as levels below ground
     ax.set_xticks([])
     ax.xaxis.set_ticklabels(ax.xaxis.get_ticklabels(), fontsize=5)
     ax.coastlines()
@@ -117,8 +118,7 @@ for sel_month, mons in months_options.items():
     gridlines.xlabel_style = gridlines.ylabel_style = {'size': 7}
 
     ### Plot
-    cmap = plt.get_cmap('YlOrRd', lut=192)
-    levels = np.arange(0, 30.1, 2)
+    cmap, levels = plt.get_cmap('YlOrRd', lut=192), np.arange(0, 30.1, 2)
     x, y = np.meshgrid(wind_mag.longitude, wind_mag.latitude)
     cf = ax.contourf(U850.longitude, U850.latitude, wind_mag, levels=levels, cmap=cmap, transform=ccrs.PlateCarree(), extend='max')
     ax.quiver(U850.longitude.values[::50], U850.latitude.values[::50], U850.values[::50, ::50], V850.values[::50, ::50], transform=ccrs.PlateCarree(), scale=300, width=.002, zorder=5)

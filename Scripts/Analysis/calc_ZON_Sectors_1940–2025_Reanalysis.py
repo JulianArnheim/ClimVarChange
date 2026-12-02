@@ -59,41 +59,16 @@ for start_year in range(year_min, 2030, 10):
 
     ### Define longitude sectors using boolean masks
     longitudes = dataz['longitude']
-    sectors = {'NH': (longitudes >= -180) & (longitudes < 180),
-               'AM': (longitudes >= -140) & (longitudes <= -50),
-               'AT': (longitudes >= -50) & (longitudes <= 40),
-               'AS': (longitudes >= 40) & (longitudes <= 130),
+    sectors = {'NH': (longitudes >= -180) & (longitudes < 180), 'AM': (longitudes >= -140) & (longitudes <= -50),
+               'AT': (longitudes >= -50) & (longitudes <= 40), 'AS': (longitudes >= 40) & (longitudes <= 130),
                'PA': ((longitudes >= 130) | (longitudes <= -140))}
 
-    ### Compute ZON for each sector and decade
-    zonal_data = {}
-    for key, mask in sectors.items():
-        print(f'  Sector: {key}')
+    ### ZON for each sector, the 20–50°N minus 60–90°N mean geopotential height of the sector's zonal mean, built for every day at once
+    zonal_means = {key: dataz.sel(longitude=longitudes[mask]).mean(dim='longitude') for key, mask in sectors.items()}
+    zonal_data = {f'ZON_{key}': cosine_weighted_spatial_mean(zm.sel(latitude=slice(50, 20))) - cosine_weighted_spatial_mean(zm.sel(latitude=slice(90, 60))) for key, zm in zonal_means.items()}
 
-        ### Initializations
-        values = np.empty(dataz.time.size)
-        prev_year = None
-
-        ### Loop through each day in the decade
-        for t in range(dataz.time.size):
-
-            ### Print progress whenever a new year
-            if (curr_year := dataz.time.dt.year.values[t]) != prev_year:
-                print(f'    Year: {curr_year}')
-                prev_year = curr_year
-
-            ### Compute difference between spatial mean geopotential heights for specific sector
-            zonal_mean = dataz.isel(time=t).sel(longitude=longitudes[mask]).mean(dim='longitude')
-            lat_name = 'lat' if 'lat' in dataz.dims else 'latitude'
-            high = cosine_weighted_spatial_mean(zonal_mean.sel({lat_name: slice(90, 60)}), coord=lat_name)
-            low = cosine_weighted_spatial_mean(zonal_mean.sel({lat_name: slice(50, 20)}), coord=lat_name)
-            values[t] = low - high
-
-        zonal_data[f'ZON_{key}'] = (['time'], values)
-
-    ### Save ZON decade dataset
-    ds_out = xr.Dataset(zonal_data, coords={'time': dataz.time.values})
-    ds_out.to_netcdf(output_file_decade)
+    ### Compute all sectors in one pass over the decade and save the ZON decade dataset
+    xr.Dataset(zonal_data).compute().to_netcdf(output_file_decade)
     print(f'  Saved {output_file_decade}, the ZON data\n')
 
 ### End time

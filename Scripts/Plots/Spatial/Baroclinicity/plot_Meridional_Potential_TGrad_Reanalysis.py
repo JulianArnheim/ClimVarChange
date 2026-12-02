@@ -36,12 +36,13 @@ year_min, year_max, epochs = 1940, 2025, [(1940, 2025), (1981, 2010)]
 print(f'\n---- Meridional Potential Temperature Gradient ----\n')
 
 ### Load data
+surface_pressure = xr.open_dataset(os.path.join(data_dir, f'ERA5_Global_{year_min}-{year_max}_SP_Climatology.nc'))['SP']  # 1940–2025 mean surface pressure [hPa], masks levels below ground
 datat = []
 for start_year in range(year_min, 2030, 10):
     end_year = min(start_year + 9, year_max)
     filename = os.path.join(data_dir, f'ERA5_Global_{start_year}-{end_year}_TProfile_Monthly.nc')
     if os.path.exists(filename):
-        datat.append(xr.open_dataset(filename, chunks={'time': 12, 'latitude': 16, 'level': 10}).astype(np.float32))
+        datat.append(xr.open_dataset(filename, chunks={'time': 12, 'latitude': 16, 'level': 10}).astype(np.float32).where(lambda x: x['level'] <= surface_pressure))
         print(f'Loaded: {start_year}–{end_year}')
 if datat:
     datat = xr.concat(datat, dim='time').sortby('time')
@@ -81,8 +82,7 @@ for one_start_year, one_end_year in epochs:
         R_eq, R_polar = 6378137.0, 6356752.3  # equatorial and polar radii [m]
         e2 = 1 - (R_polar**2 / R_eq**2)  # first eccentricity squared
         Rm = R_eq * (1 - e2) / (1 - e2 * np.sin(np.deg2rad(theta850.latitude)) ** 2) ** 1.5  # meridional radius of curvature [m]
-        dy_dlat = xr.DataArray(Rm * np.pi / 180, coords={'latitude': theta850.latitude}, dims='latitude')  # meridional arc length per degree of latitude [m]
-        theta850_gradient = -1e6 * theta850.differentiate('latitude') / dy_dlat
+        theta850_gradient = -1e6 * theta850.differentiate('latitude') / xr.DataArray(Rm * np.pi / 180, coords={'latitude': theta850.latitude}, dims='latitude')  # per meridional arc length [m]
 
         ### Figure design
         plt.rc('text', usetex=True)
@@ -95,7 +95,7 @@ for one_start_year, one_end_year in epochs:
 
         ### Create figure
         fig = plt.figure(figsize=(5, 5))
-        ax = fig.add_subplot(1, 1, 1, projection=ccrs.Robinson(), position=[.1, 0, .8, .75])
+        ax = fig.add_subplot(1, 1, 1, projection=ccrs.Robinson(), position=[.1, 0, .8, .75], facecolor='gray')  # gray where there is no data, such as levels below ground
         ax.coastlines(linewidth=1, resolution='50m'); ax.gridlines(draw_labels=True, linewidth=.5, zorder=6); ax.set_extent([-60, 0, 25, 70], crs=ccrs.PlateCarree())
 
         ### Plot

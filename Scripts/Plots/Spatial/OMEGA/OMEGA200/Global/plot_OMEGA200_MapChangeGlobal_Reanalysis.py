@@ -48,14 +48,24 @@ datap = xr.open_dataset(os.path.join(data_dir, f'ERA5_Global_{year_min}-{year_ma
 ### Month settings
 months_options = {'1. ANNUAL': list(range(1, 13)), '2. DJF': [12, 1, 2], '3. JJA': [6, 7, 8]}
 
-### Loop through each initial year option
-for start_year in range(year_min, 1981, 10):
+### Loop through each set of months
+for sel_month, mons in months_options.items():
 
-    ### Loop through each set of months
-    for sel_month, mons in months_options.items():
+    ### String corrections
+    text_months = sel_month.split()[1]
 
-        ### String corrections
-        text_months = sel_month.split()[1]
+    ### Annual means over the full record, computed once per season and sliced for each start year
+    OMEGA200 = datap.sel(time=datap['time'].dt.month.isin(mons))
+    if text_months == 'DJF':
+        month, year = OMEGA200.time.dt.month, OMEGA200.time.dt.year
+        winter_year = xr.where(month == 12, year + 1, xr.where((month == 1) | (month == 2), year, np.nan))
+        OMEGA200 = OMEGA200.assign_coords(winter_year=('time', winter_year.data)).where(~np.isnan(winter_year), drop=True)
+        annual_means = OMEGA200.groupby('winter_year').mean(dim='time').rename({'winter_year': 'year'})
+    else:
+        annual_means = OMEGA200.groupby('time.year').mean(dim='time')
+
+    ### Loop through each initial year option
+    for start_year in range(year_min, 1981, 10):
 
         ### First valid year
         first_year = start_year + 1 if text_months == 'DJF' else start_year
@@ -63,18 +73,8 @@ for start_year in range(year_min, 1981, 10):
         ### Figure
         print(f'{first_year} | {text_months}')
 
-        ### Process data
-        OMEGA200 = datap.sel(time=datap['time'].dt.month.isin(mons))
-        if text_months == 'DJF':
-            month, year = OMEGA200.time.dt.month, OMEGA200.time.dt.year
-            winter_year = xr.where(month == 12, year + 1, xr.where((month == 1) | (month == 2), year, np.nan))
-            OMEGA200 = OMEGA200.assign_coords(winter_year=('time', winter_year.data)).where(~np.isnan(winter_year), drop=True)
-            OMEGA200 = OMEGA200.groupby('winter_year').mean(dim='time').sel(winter_year=slice(first_year, year_max)).rename({'winter_year': 'year'})
-        else:
-            OMEGA200 = OMEGA200.groupby('time.year').mean(dim='time').sel(year=slice(first_year, year_max))
-
         ### Compute slope and p-value
-        OMEGA200 = OMEGA200.chunk({'year': -1})  # year rechunking
+        OMEGA200 = annual_means.sel(year=slice(first_year, year_max)).chunk({'year': -1})  # year rechunking
         time_index = OMEGA200.year.values
         slopes, p_values = xr.apply_ufunc(slope_pvalue, time_index, OMEGA200, input_core_dims=[['year'], ['year']], output_core_dims=[[], []], vectorize=True, dask='parallelized')
 

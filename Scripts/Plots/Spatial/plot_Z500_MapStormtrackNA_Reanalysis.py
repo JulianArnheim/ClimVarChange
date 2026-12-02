@@ -1,5 +1,5 @@
 """
-Plot storm-track activity from Blackmon (1976), Blackmon et al. (1977), Iversen et al. (2023) from ERA5 reanalysis
+Plot storm-track activity from Blackmon (1976), Blackmon et al. (1977), Iversen et al. (2013) from ERA5 reanalysis
 
 Notes
 -----
@@ -126,7 +126,7 @@ for start_year, end_year in epochs:
         cbar.set_ticklabels([f'{int(i)}' for i in ticks])
 
         ### Title
-        plt.title(r'\textbf{Storm-Track Activity}', color='k', fontsize=18, y=1.09)\
+        plt.title(r'\textbf{Storm-Track Activity}', color='k', fontsize=18, y=1.09)
 
         ### Annotation
         plt.text(1.1, 1.12, rf'\textbf{{DJF {first_year}–{end_year}}}', fontsize=10, ha='right', va='top', transform=ax.transAxes)

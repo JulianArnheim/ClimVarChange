@@ -39,13 +39,14 @@ epoch_1 = (1981, 2010)
 
 print(f'\n---- Atmospheric Temperature & Meridional Wind Profile ----\n')
 
-### Load T data
+### Load surface pressure and T data
+surface_pressure = xr.open_dataset(os.path.join(data_dir, f'ERA5_Global_{year_min}-{year_max}_SP_Climatology.nc'))['SP']  # 1940–2025 mean surface pressure [hPa], masks levels below ground
 datat = []
 for start_year in range(year_min, 2030, 10):
     end_year = min(start_year + 9, year_max)
     T_filename = os.path.join(data_dir, f'ERA5_Global_{start_year}-{end_year}_TProfile_Monthly.nc')
     if os.path.exists(T_filename):
-        ds = xr.open_dataset(T_filename, chunks={}).astype(np.float32)
+        ds = xr.open_dataset(T_filename, chunks={}).astype(np.float32).where(lambda x: x['level'] <= surface_pressure)
         datat.append(ds)
         print(f'Loaded T: {start_year}–{end_year}')
 if datat:
@@ -60,7 +61,7 @@ for start_year in range(year_min, 2030, 10):
     end_year = min(start_year + 9, year_max)
     V_filename = os.path.join(data_dir, f'ERA5_Global_{start_year}-{end_year}_VProfile_Monthly.nc')
     if os.path.exists(V_filename):
-        ds = xr.open_dataset(V_filename, chunks={}).astype(np.float32)
+        ds = xr.open_dataset(V_filename, chunks={}).astype(np.float32).where(lambda x: x['level'] <= surface_pressure)
         datav.append(ds)
         print(f'Loaded V: {start_year}–{end_year}')
 if datav:
@@ -149,7 +150,7 @@ for sel_month, mons in months_options.items():
     plt.rc('ytick', color='dimgray', labelcolor='k')
 
     ### Create figure
-    fig, ax = plt.subplots(figsize=(9, 5))
+    fig, ax = plt.subplots(figsize=(9, 5), subplot_kw={'facecolor': 'gray'})  # gray where there is no data, such as levels below ground
 
     ### Spines
     for side in ['top', 'right', 'bottom', 'left']:
@@ -179,8 +180,7 @@ for sel_month, mons in months_options.items():
 
     ### Color (T)
     cmap = plt.get_cmap('RdBu_r')
-    levels = np.arange(-90, 31, 5)
-    norm = mcolors.TwoSlopeNorm(vmin=-90, vcenter=0, vmax=30)
+    levels, norm = np.arange(-90, 31, 5), mcolors.TwoSlopeNorm(vmin=-90, vcenter=0, vmax=30)
 
     ### Plot (T)
     im = ax.contourf(T_mean_profile['latitude'], T_mean_profile['level'], T_mean_profile.t, levels=levels, cmap=cmap, norm=norm, extend='both')

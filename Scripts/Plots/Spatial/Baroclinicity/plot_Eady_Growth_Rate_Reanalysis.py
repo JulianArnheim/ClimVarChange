@@ -36,13 +36,14 @@ epochs = [(year_min, year_max), (1981, 2010)]
 
 print(f'\n---- Eady Growth Rate ----\n')
 
-### Load T data
+### Load surface pressure and T data
+surface_pressure = xr.open_dataset(os.path.join(data_dir, f'ERA5_Global_{year_min}-{year_max}_SP_Climatology.nc'))['SP']  # 1940–2025 mean surface pressure [hPa], masks levels below ground
 datat = []
 for start_year in range(year_min, 2030, 10):
     end_year = min(start_year + 9, year_max)
     T_filename = os.path.join(data_dir, f'ERA5_Global_{start_year}-{end_year}_TProfile_Monthly.nc')
     if os.path.exists(T_filename):
-        ds = xr.open_dataset(T_filename).sel(level=[850, 700], latitude=slice(90, 20)).astype(np.float32)
+        ds = xr.open_dataset(T_filename).sel(level=[850, 700], latitude=slice(90, 20)).astype(np.float32).where(lambda x: x['level'] <= surface_pressure)
         datat.append(ds)
         print(f'Loaded T: {start_year}–{end_year}')
 if datat:
@@ -57,7 +58,7 @@ for start_year in range(year_min, 2030, 10):
     end_year = min(start_year + 9, year_max)
     U_filename = os.path.join(data_dir, f'ERA5_Global_{start_year}-{end_year}_UProfile_Monthly.nc')
     if os.path.exists(U_filename):
-        ds = xr.open_dataset(U_filename).sel(level=[850, 700], latitude=slice(90, 20)).astype(np.float32)
+        ds = xr.open_dataset(U_filename).sel(level=[850, 700], latitude=slice(90, 20)).astype(np.float32).where(lambda x: x['level'] <= surface_pressure)
         datau.append(ds)
         print(f'Loaded U: {start_year}–{end_year}')
 if datau:
@@ -116,7 +117,7 @@ for one_start_year, one_end_year in epochs:
 
         ### Create figure
         fig = plt.figure(figsize=(5, 5))
-        ax = fig.add_subplot(1, 1, 1, projection=ccrs.Robinson(), position=[.1, 0, .8, .75])
+        ax = fig.add_subplot(1, 1, 1, projection=ccrs.Robinson(), position=[.1, 0, .8, .75], facecolor='gray')  # gray where there is no data, such as levels below ground
         ax.coastlines(linewidth=1, resolution='50m')
         ax.gridlines(draw_labels=True, linewidth=.5, zorder=6)
         ax.set_extent([-60, 0, 25, 70], crs=ccrs.PlateCarree())
@@ -130,8 +131,7 @@ for one_start_year, one_end_year in epochs:
         cbar = plt.colorbar(cf, orientation='horizontal', aspect=30, pad=.09, shrink=.9, ticks=np.arange(0, 1.01, .2), extend='max')
         cbar.ax.tick_params(labelsize=10, color='k', labelcolor='k', labelright=True, labelleft=False, right=True, left=False)
         cbar.set_ticklabels([f'{i:.1f}'.lstrip('0').replace('0.', '.') if 0 < i < 1 else f'{int(i)}' for i in np.arange(0, 1.01, .2)])
-        cbar.ax.xaxis.set_ticks_position('bottom')
-        cbar.ax.xaxis.set_label_position('bottom')
+        cbar.ax.xaxis.set_ticks_position('bottom'); cbar.ax.xaxis.set_label_position('bottom')
         cbar.ax.set_xlabel(r'\textbf{Eady Growth Rate [day\textsuperscript{{-1}}]}', fontsize=13, color='k', labelpad=8)
 
         ### Title and annotation

@@ -66,7 +66,8 @@ for sel_month, mons in months_options.items():
     std_map = SIT.sel(latitude=slice(90, 0)).sel(year=slice(epoch[0], epoch[1])).std(dim='year')
 
     ### Spatial mean standard deviation of thickness
-    masked = std_map.where(std_map >= .01)
+    ice_mask = std_map >= .01
+    masked = std_map.where(ice_mask)
     weights = np.cos(np.deg2rad(masked.latitude))
     mean_val = masked.weighted(weights).mean(dim=('latitude', 'longitude'))
     mean_val = mean_val.compute().item()
@@ -132,8 +133,7 @@ for sel_month, mons in months_options.items():
     season_prefix = '' if text_months == 'ANNUAL' else f'{text_months} '
     plt.text(1, 1.04, rf'\textbf{{{season_prefix}{epoch[0]}–{epoch[1]}}}', fontsize=9, rotation='horizontal', ha='right', va='top', transform=ax.transAxes)
     annotation = rf'\textbf{{{mean_val:.2f} m}}'
-    plt.text(.02, .98, annotation, fontsize=9, rotation='horizontal', ha='left', va='top', transform=ax.transAxes,
-             bbox=dict(facecolor='w', edgecolor='k', boxstyle='round,pad=0.2'), zorder=6)
+    plt.text(.02, .98, annotation, fontsize=9, rotation='horizontal', ha='left', va='top', transform=ax.transAxes, bbox=dict(facecolor='w', edgecolor='k', boxstyle='round,pad=0.2'), zorder=6)
 
     ### Ensure outline is on top
     ax.add_patch(Rectangle((0, 0), 1, 1, transform=ax.transAxes, facecolor='none', edgecolor='k', linewidth=1.2, zorder=10))

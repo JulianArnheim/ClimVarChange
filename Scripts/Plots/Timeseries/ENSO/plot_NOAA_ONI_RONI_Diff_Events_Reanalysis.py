@@ -5,8 +5,8 @@ and the JJA of year 1 to JJA of year 2 evolution of major El Niño events in eac
 
 Notes
 -----
-    Data : https://psl.noaa.gov/data/correlation/oni.data
-    Data : https://www.cpc.ncep.noaa.gov/data/indices/RONI.ascii.txt
+    Data : (NOAA) https://psl.noaa.gov/data/correlation/oni.data
+    Data : (NOAA) https://www.cpc.ncep.noaa.gov/data/indices/RONI.ascii.txt
     Author : Julian B Arnheim
 """
 
@@ -110,7 +110,8 @@ ax_oni, ax_roni = fig.add_subplot(grid[4, 0]), fig.add_subplot(grid[4, 1])
 
 ### Adjust axes
 adjust_spines(ax, ['left', 'bottom'])
-ax.spines['bottom'].set_linewidth(2); ax.spines['left'].set_linewidth(2)
+ax.spines['bottom'].set_linewidth(2)
+ax.spines['left'].set_linewidth(2)
 ax.tick_params('both', length=5.5, width=2, which='major', color='dimgray', labelcolor='k', labelsize=11)
 
 ### Ticks
@@ -239,8 +240,7 @@ ax_oni.set_ylabel(r'\textbf{Index [°C]}', fontsize=15, color='k', labelpad=8)
 
 ### Legend for both bottom panels
 l_handles = [plt.Line2D([0], [0], color=c, lw=1.5) for c in colors.values()] + [plt.Line2D([0], [0], color=current_color, lw=3)]
-ax_roni.legend(l_handles, [event_label(y) for y in colors] + [event_label(year_now)],
-               fontsize=9, loc='upper left', bbox_to_anchor=(1.01, 1), ncol=1, frameon=False, handlelength=1.6)
+ax_roni.legend(l_handles, [event_label(y) for y in colors] + [event_label(year_now)], fontsize=9, loc='upper left', bbox_to_anchor=(1.01, 1), ncol=1, frameon=False, handlelength=1.6)
 
 ### Save figure
 plt.savefig(os.path.join(fig_dir, f'Reanalysis_ENSO_ONI_RONI_Diff_Events_{year_min}–{year_max}.png'), dpi=1000)

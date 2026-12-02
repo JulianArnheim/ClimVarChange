@@ -39,13 +39,14 @@ epochs = [(year_min, year_max), (1981, 2010)]
 
 print(f'\n---- Interannual Covariance of Seasonal-Mean v850 and T850 ----\n')
 
-### Load T data
+### Load surface pressure and T data
+surface_pressure = xr.open_dataset(os.path.join(data_dir, f'ERA5_Global_{year_min}-{year_max}_SP_Climatology.nc'))['SP']  # 1940–2025 mean surface pressure [hPa], masks levels below ground
 datat = []
 for start_year in range(year_min, 2030, 10):
     end_year = min(start_year + 9, year_max)
     T_filename = os.path.join(data_dir, f'ERA5_Global_{start_year}-{end_year}_TProfile_Monthly.nc')
     if os.path.exists(T_filename):
-        ds = xr.open_dataset(T_filename).sel(level=850, latitude=slice(90, 20)).astype(np.float32)
+        ds = xr.open_dataset(T_filename).sel(level=850, latitude=slice(90, 20)).astype(np.float32).where(lambda x: x['level'] <= surface_pressure)
         datat.append(ds)
         print(f'Loaded T: {start_year}–{end_year}')
 if datat:
@@ -60,7 +61,7 @@ for start_year in range(year_min, 2030, 10):
     end_year = min(start_year + 9, year_max)
     V_filename = os.path.join(data_dir, f'ERA5_Global_{start_year}-{end_year}_VProfile_Monthly.nc')
     if os.path.exists(V_filename):
-        ds = xr.open_dataset(V_filename).sel(level=850, latitude=slice(90, 20)).astype(np.float32)
+        ds = xr.open_dataset(V_filename).sel(level=850, latitude=slice(90, 20)).astype(np.float32).where(lambda x: x['level'] <= surface_pressure)
         datav.append(ds)
         print(f'Loaded V: {start_year}–{end_year}')
 if datav:
@@ -114,16 +115,15 @@ for one_start_year, one_end_year in epochs:
 
         ### Create figure
         fig = plt.figure(figsize=(5, 5))
-        ax = fig.add_subplot(1, 1, 1, projection=ccrs.Robinson(), position=[.1, 0, .8, .75])
+        ax = fig.add_subplot(1, 1, 1, projection=ccrs.Robinson(), position=[.1, 0, .8, .75], facecolor='gray')  # gray where there is no data, such as levels below ground
         ax.coastlines(linewidth=1, resolution='50m')
         ax.gridlines(draw_labels=True, linewidth=.5, zorder=6)
         ax.set_extent([-60, 0, 25, 70], crs=ccrs.PlateCarree())
 
         ### Plot
-        cmap = plt.get_cmap('RdBu_r', lut=192)
         data_cyclic, lon_cyclic = add_cyclic_point(heat_flux.values, coord=heat_flux.longitude)
         x_wrap, y_wrap = np.meshgrid(lon_cyclic, heat_flux.latitude.values)
-        cf = ax.contourf(x_wrap, y_wrap, data_cyclic, levels=np.arange(-10, 10.1, 1), cmap=cmap, transform=ccrs.PlateCarree(), extend='both')
+        cf = ax.contourf(x_wrap, y_wrap, data_cyclic, levels=np.arange(-10, 10.1, 1), cmap=plt.get_cmap('RdBu_r', lut=192), transform=ccrs.PlateCarree(), extend='both')
 
         ### Colorbar
         ticks = np.arange(-10, 10.1, 5)

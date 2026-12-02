@@ -39,13 +39,16 @@ epoch_1 = (1981, 2010)
 
 print(f'\n---- Atmospheric Temperature & Zonal Wind Profile ----\n')
 
+### Load mean surface pressure to mask pressure levels below ground
+surface_pressure = xr.open_dataset(os.path.join(data_dir, f'ERA5_Global_{year_min}-{year_max}_SP_Climatology.nc'))['SP']  # 1940–2025 mean surface pressure [hPa], masks levels below ground
+
 ### Load T data
 datat = []
 for start_year in range(year_min, 2030, 10):
     end_year = min(start_year + 9, year_max)
     T_filename = os.path.join(data_dir, f'ERA5_Global_{start_year}-{end_year}_TProfile_Monthly.nc')
     if os.path.exists(T_filename):
-        ds = xr.open_dataset(T_filename, chunks={}).astype(np.float32)
+        ds = xr.open_dataset(T_filename, chunks={}).astype(np.float32).where(lambda x: x['level'] <= surface_pressure)
         datat.append(ds)
         print(f'Loaded T: {start_year}–{end_year}')
 if datat:
@@ -60,7 +63,7 @@ for start_year in range(year_min, 2030, 10):
     end_year = min(start_year + 9, year_max)
     U_filename = os.path.join(data_dir, f'ERA5_Global_{start_year}-{end_year}_UProfile_Monthly.nc')
     if os.path.exists(U_filename):
-        ds = xr.open_dataset(U_filename, chunks={}).astype(np.float32)
+        ds = xr.open_dataset(U_filename, chunks={}).astype(np.float32).where(lambda x: x['level'] <= surface_pressure)
         datau.append(ds)
         print(f'Loaded U: {start_year}–{end_year}')
 if datau:
@@ -149,7 +152,7 @@ for sel_month, mons in months_options.items():
     plt.rc('ytick', color='dimgray', labelcolor='k')
 
     ### Create figure
-    fig, ax = plt.subplots(figsize=(9, 5))
+    fig, ax = plt.subplots(figsize=(9, 5), subplot_kw={'facecolor': 'gray'})  # gray where there is no data, such as levels below ground
 
     ### Spines
     for side in ['top', 'right', 'bottom', 'left']:
@@ -158,8 +161,7 @@ for sel_month, mons in months_options.items():
         ax.spines[side].set_zorder(10)
 
     ### Ticks and domain
-    xticks = np.arange(0, 91, 5)
-    zscale = np.array([1000, 700, 500, 300, 200, 100, 50, 30, 10])
+    xticks, zscale = np.arange(0, 91, 5), np.array([1000, 700, 500, 300, 200, 100, 50, 30, 10])
     ax.tick_params(axis='both', direction='out', which='major', pad=3, width=2, color='dimgray')
     ax.xaxis.set_ticks_position('bottom')
     ax.yaxis.set_ticks_position('left')
@@ -179,12 +181,10 @@ for sel_month, mons in months_options.items():
 
     ### Color (T)
     cmap = plt.get_cmap('RdBu_r')
-    levels = np.arange(-90, 31, 5)
-    norm = mcolors.TwoSlopeNorm(vmin=-90, vcenter=0, vmax=30)
+    levels, norm = np.arange(-90, 31, 5), mcolors.TwoSlopeNorm(vmin=-90, vcenter=0, vmax=30)
 
     ### Plot (T)
-    im = ax.contourf(T_mean_profile['latitude'], T_mean_profile['level'], T_mean_profile.t, levels=levels,
-                     cmap=cmap, norm=norm, extend='both')
+    im = ax.contourf(T_mean_profile['latitude'], T_mean_profile['level'], T_mean_profile.t, levels=levels, cmap=cmap, norm=norm, extend='both')
 
     ### Colorbar (T)
     levels = np.arange(-90, 31, 10)

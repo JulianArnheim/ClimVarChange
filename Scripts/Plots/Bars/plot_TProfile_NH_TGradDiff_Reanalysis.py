@@ -48,8 +48,7 @@ epochs_1 = [(1941, 1970), (1951, 1980)]  # first time period options
 epochs_2 = [(1981, 2010), (1991, 2020)]  # second time period options
 
 ### Levels and latitudes
-levs = [1000, 925, 850, 700, 600, 500, 400, 300, 250, 200, 150]
-lat_ranges = {'subtrop': slice(50, 30), 'subpolar': slice(70, 50)}
+levs, lat_ranges = [1000, 925, 850, 700, 600, 500, 400, 300, 250, 200, 150], {'subtrop': slice(50, 30), 'subpolar': slice(70, 50)}
 
 print(f'\n---- Changing Meridional Temperature Gradient ----\n')
 
@@ -62,12 +61,13 @@ plt.rc('xtick', color='dimgray', labelcolor='k')
 plt.rc('ytick', color='dimgray', labelcolor='k')
 
 ### Load data
+surface_pressure = xr.open_dataset(os.path.join(data_dir, f'ERA5_Global_{year_min}-{year_max}_SP_Climatology.nc'))['SP']  # 1940–2025 mean surface pressure [hPa], masks levels below ground
 datat = []
 for start_year in range(year_min, 2030, 10):
     end_year = min(start_year + 9, year_max)
     filename = os.path.join(data_dir, f'ERA5_Global_{start_year}-{end_year}_TProfile_Monthly.nc')
     if os.path.exists(filename):
-        ds = xr.open_dataset(filename, chunks={'time': 12, 'latitude': 16, 'level': 10}).astype(np.float32)
+        ds = xr.open_dataset(filename, chunks={'time': 12, 'latitude': 16, 'level': 10}).astype(np.float32).where(lambda x: x['level'] <= surface_pressure)
         datat.append(ds)
         print(f'Loaded: {start_year}–{end_year}')
 if datat:

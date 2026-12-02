@@ -22,8 +22,7 @@ def correct_clusters(labels, times, min_len=3):
     labels, times = np.asarray(labels, dtype=int), np.asarray(times)
     if len(labels) == 0:
         return labels
-    out = labels.copy()
-    iteration = 0
+    out, iteration = labels.copy(), 0
     while True:
         iteration += 1
         print(f'Correcting clusters | Iteration {iteration}')
@@ -83,8 +82,7 @@ epochs = [(year_min, year_max), (1981, 2010)]
 
 ### PCA (EOF analysis) specifications
 cluster_order = ['NAO+', 'BL', 'NAO-', 'AR']
-n_clusters = len(cluster_order)
-n_EOFs, n_inits = 14, 500
+n_clusters, n_EOFs, n_inits = len(cluster_order), 14, 500
 
 print(f'\n---- Weather Regime Clusters ----\n')
 
@@ -95,17 +93,15 @@ for start_year, end_year in epochs:
     ### Load data
     dataz_datasets = []
     for dec_start in range((start_year // 10) * 10, (end_year // 10) * 10 + 1, 10):
-        dec_end = dec_start + 9
-        if dec_end > year_max:
-            dec_end = year_max
+        dec_end = min(dec_start + 9, year_max)
         filename = os.path.join(data_dir, f'ERA5_NH_{dec_start}-{dec_end}_Z500_Daily.nc')
         if os.path.exists(filename):
-            ds_region = xr.open_dataset(filename, chunks={'time': 30})['z'].sel(latitude=slice(80, 20), longitude=slice(-90, 30))
-            dataz_datasets.append(ds_region)
+            dataz_datasets.append(xr.open_dataset(filename, chunks={'time': 30})['z'].sel(latitude=slice(80, 20), longitude=slice(-90, 30)))
             print(f'Loaded: {dec_start}–{dec_end}')
         else:
             print(f'File not found: {dec_start}–{dec_end}')
     dataz_region = xr.concat(dataz_datasets, dim='time')
+    dataz_climo = None  # smoothed daily climatology of the epoch, computed once when clusters are computed
     print()
 
     ### Loop through seasons
@@ -137,11 +133,15 @@ for start_year, end_year in epochs:
         ### Compute clusters if not available
         if not (os.path.exists(cluster_filename) and all(os.path.exists(f) for f in cluster_ds_filenames)):
 
-            ### Smoothed daily climatology and detrended anomalies
-            dataz_season = dataz_season.assign_coords(monthday=('time', (xr.where(dataz_season.time.dt.month == 12, '0-', '1-') + dataz_season.time.dt.strftime('%m-%d')).data))
-            dataz_climo = dataz_season.groupby('monthday').mean(dim='time').compute().rolling(monthday=31, center=True, min_periods=1).mean()
-            dataz_anoms = dataz_season.groupby('monthday') - dataz_season.groupby('monthday').mean(dim='time').compute().rolling(monthday=31, center=True, min_periods=1).mean()
-            dataz_season_anoms = dataz_anoms.sel(time=np.isin(dataz_anoms['time.month'], season_months))
+            ### Smoothed daily climatology from every calendar day of the epoch, wrapped across the year boundary so Dec and late winter are centered
+            if dataz_climo is None:
+                dataz_year = dataz_region.sel(time=slice(f'{start_year}-01-01', f'{end_year}-12-31'))
+                dataz_year = dataz_year.assign_coords(monthday=('time', dataz_year.time.dt.strftime('%m-%d').data))
+                dataz_climo = dataz_year.groupby('monthday').mean(dim='time').compute().pad(monthday=15, mode='wrap').rolling(monthday=31, center=True).mean().isel(monthday=slice(15, -15))
+
+            ### Detrended anomalies from the smoothed daily climatology
+            dataz_season = dataz_season.assign_coords(monthday=('time', dataz_season.time.dt.strftime('%m-%d').data))
+            dataz_season_anoms = dataz_season.groupby('monthday') - dataz_climo
             dataz_season_anoms = dataz_season_anoms - xr.polyval(dataz_season_anoms['time'], dataz_season_anoms.polyfit(dim='time', deg=1).polyfit_coefficients)  # detrend each grid point
             print(f'Daily climatology, anomalies, and detrending complete')
 
@@ -183,7 +183,7 @@ for start_year, end_year in epochs:
 
             ### Precompute time indices per cluster to avoid repeated boolean indexing
             cluster_time_indices = {idx: np.where(reordered_labels == idx)[0] for idx in range(n_clusters)}
-            cluster_climo_mean = dataz_climo.mean(dim='monthday').compute()
+            cluster_climo_mean = dataz_climo.sel(monthday=dataz_season['monthday'].values).mean(dim='monthday').compute()  # mean of the daily climatology over the season's days
 
             ### Loop and compute means
             for idx, cluster_name in enumerate(cluster_order):

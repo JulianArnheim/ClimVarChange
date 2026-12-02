@@ -42,20 +42,31 @@ year_min, year_max = 1940, 2025
 
 print(f'\n---- Change in 500 hPa Vertical Pressure Velocity (OMEGA500) ----\n')
 
-### Load data
-datap = xr.open_dataset(os.path.join(data_dir, f'ERA5_Global_{year_min}-{year_max}_OMEGA500_Monthly.nc'))['OMEGA500']
+### Load mean surface pressure and OMEGA500 data
+surface_pressure = xr.open_dataset(os.path.join(data_dir, f'ERA5_Global_{year_min}-{year_max}_SP_Climatology.nc'))['SP']  # 1940–2025 mean surface pressure [hPa], masks points below ground
+datap = xr.open_dataset(os.path.join(data_dir, f'ERA5_Global_{year_min}-{year_max}_OMEGA500_Monthly.nc'))['OMEGA500'].where(surface_pressure >= 500)
 
 ### Month settings
 months_options = {'1. ANNUAL': list(range(1, 13)), '2. DJF': [12, 1, 2], '3. JJA': [6, 7, 8]}
 
-### Loop through each initial year option
-for start_year in range(year_min, 1981, 10):
+### Loop through each set of months
+for sel_month, mons in months_options.items():
 
-    ### Loop through each set of months
-    for sel_month, mons in months_options.items():
+    ### String corrections
+    text_months = sel_month.split()[1]
 
-        ### String corrections
-        text_months = sel_month.split()[1]
+    ### Annual means over the full record, computed once per season and sliced for each start year
+    OMEGA500 = datap.sel(time=datap['time'].dt.month.isin(mons))
+    if text_months == 'DJF':
+        month, year = OMEGA500.time.dt.month, OMEGA500.time.dt.year
+        winter_year = xr.where(month == 12, year + 1, xr.where((month == 1) | (month == 2), year, np.nan))
+        OMEGA500 = OMEGA500.assign_coords(winter_year=('time', winter_year.data)).where(~np.isnan(winter_year), drop=True)
+        annual_means = OMEGA500.groupby('winter_year').mean(dim='time').rename({'winter_year': 'year'})
+    else:
+        annual_means = OMEGA500.groupby('time.year').mean(dim='time')
+
+    ### Loop through each initial year option
+    for start_year in range(year_min, 1981, 10):
 
         ### First valid year
         first_year = start_year + 1 if text_months == 'DJF' else start_year
@@ -63,18 +74,8 @@ for start_year in range(year_min, 1981, 10):
         ### Figure
         print(f'{first_year} | {text_months}')
 
-        ### Process data
-        OMEGA500 = datap.sel(time=datap['time'].dt.month.isin(mons))
-        if text_months == 'DJF':
-            month, year = OMEGA500.time.dt.month, OMEGA500.time.dt.year
-            winter_year = xr.where(month == 12, year + 1, xr.where((month == 1) | (month == 2), year, np.nan))
-            OMEGA500 = OMEGA500.assign_coords(winter_year=('time', winter_year.data)).where(~np.isnan(winter_year), drop=True)
-            OMEGA500 = OMEGA500.groupby('winter_year').mean(dim='time').sel(winter_year=slice(first_year, year_max)).rename({'winter_year': 'year'})
-        else:
-            OMEGA500 = OMEGA500.groupby('time.year').mean(dim='time').sel(year=slice(first_year, year_max))
-
         ### Compute slope and p-value
-        OMEGA500 = OMEGA500.chunk({'year': -1})  # year rechunking
+        OMEGA500 = annual_means.sel(year=slice(first_year, year_max)).chunk({'year': -1})  # year rechunking
         time_index = OMEGA500.year.values
         slopes, p_values = xr.apply_ufunc(slope_pvalue, time_index, OMEGA500, input_core_dims=[['year'], ['year']], output_core_dims=[[], []], vectorize=True, dask='parallelized')
 
@@ -87,8 +88,7 @@ for start_year in range(year_min, 1981, 10):
         p_sorted, w_sorted = p[np.argsort(p)], w[np.argsort(p)]
         passed = p_sorted <= (np.cumsum(w_sorted) / np.sum(w_sorted) * sig_threshold)
         cutoff = p_sorted[np.max(np.where(passed))] if np.any(passed) else .0
-        valid_pvalues = np.where(np.isfinite(p_values), p_values, np.nan)
-        pvalues_fdr = xr.DataArray(valid_pvalues, dims=p_values.dims, coords=p_values.coords)
+        pvalues_fdr = xr.DataArray(np.where(np.isfinite(p_values), p_values, np.nan), dims=p_values.dims, coords=p_values.coords)
         insig_mask = pvalues_fdr > cutoff
 
         ### Bring into memory
@@ -99,7 +99,7 @@ for start_year in range(year_min, 1981, 10):
         Mean = slopes.weighted(weights).mean(dim=('latitude', 'longitude')).values
         Min, Max = slopes.min().values, slopes.max().values
         print(f'Global [Min/Mean/Max]: {Min:+.4e} / {Mean:+.4e} / {Max:+.4e} Pa s⁻¹ decade⁻¹')
-        frac_insignificant = (insig_mask).weighted(weights).mean(dim=('latitude', 'longitude')).values
+        frac_insignificant = insig_mask.where(slopes.notnull()).weighted(weights).mean(dim=('latitude', 'longitude')).values
         print(f'Area without statistical significance: {frac_insignificant:.2%}')
 
         ### Figure design
@@ -112,7 +112,7 @@ for start_year in range(year_min, 1981, 10):
 
         ### Create figure
         fig = plt.figure(figsize=(6, 4.5))
-        ax = fig.add_subplot(1, 1, 1, projection=ccrs.Robinson())
+        ax = fig.add_subplot(1, 1, 1, projection=ccrs.Robinson(), facecolor='gray')  # gray where there is no data, such as points below ground
         ax.set_xticks([]); ax.xaxis.set_ticklabels(ax.xaxis.get_ticklabels(), fontsize=5)
         ax.coastlines()
         ax.add_feature(cfeature.LAND, facecolor='none', linewidth=.5, zorder=2)

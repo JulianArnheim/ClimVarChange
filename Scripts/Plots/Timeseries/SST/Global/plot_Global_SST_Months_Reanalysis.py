@@ -89,7 +89,8 @@ ax.set_yticks(yticks)
 ax.yaxis.set_major_formatter(plt.FuncFormatter(lambda x, pos: f'{x:g}'))
 
 ### Domain
-ax.set_xlim(1, 365); ax.set_ylim([17, 19.5])
+ax.set_xlim(1, 365)
+ax.set_ylim([17, 19.5])
 
 ### Horizontal lines
 for step, style, lw in [(1, 'solid', .5), (.5, 'dotted', .5)]:
@@ -138,8 +139,7 @@ plt.ylabel(r'\textbf{Sea Surface Temperature [°C]}', fontsize=13, color='k', la
 decade_items = [(year, data) for year, data in global_datat_by_year if year % 10 == 0]
 l_handles = [plt.Line2D([0], [0], color=blue_red_cmap(i / (len(decade_items) - 1)), lw=2) for i, _ in enumerate(decade_items)]
 l_label = [f'{year}s' for year, _ in decade_items]
-l = plt.legend(handles=l_handles, labels=l_label, shadow=False, fontsize=4, loc='center', bbox_to_anchor=(.5, .9),
-               fancybox=True, ncol=3, frameon=False, prop={'weight': 'bold'}, labelspacing=.5)
+l = plt.legend(handles=l_handles, labels=l_label, shadow=False, fontsize=4, loc='center', bbox_to_anchor=(.5, .9), fancybox=True, ncol=3, frameon=False, prop={'weight': 'bold'}, labelspacing=.5)
 
 ### Save figure
 plt.tight_layout()

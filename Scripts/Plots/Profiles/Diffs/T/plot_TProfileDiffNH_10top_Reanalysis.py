@@ -34,12 +34,13 @@ epoch_1, epoch_2 = (1941, 1970), (1991, 2020)
 print(f'\n---- Global Warming ----\n')
 
 ### Load data
+surface_pressure = xr.open_dataset(os.path.join(data_dir, f'ERA5_Global_{year_min}-{year_max}_SP_Climatology.nc'))['SP']  # 1940–2025 mean surface pressure [hPa], masks levels below ground
 datat = []
 for start_year in range(year_min, 2030, 10):
     end_year = min(start_year + 9, year_max)
     filename = os.path.join(data_dir, f'ERA5_Global_{start_year}-{end_year}_TProfile_Monthly.nc')
     if os.path.exists(filename):
-        ds = xr.open_dataset(filename, chunks={'time': 12, 'latitude': 16, 'level': 10}).astype(np.float32)
+        ds = xr.open_dataset(filename, chunks={'time': 12, 'latitude': 16, 'level': 10}).astype(np.float32).where(lambda x: x['level'] <= surface_pressure)
         datat.append(ds)
         print(f'Loaded: {start_year}–{end_year}')
 if datat:
@@ -113,7 +114,7 @@ for sel_month, mons in months_options.items():
         plt.rc('ytick', color='dimgray', labelcolor='k')
 
         ### Create figure
-        fig, ax = plt.subplots(figsize=(9, 5))
+        fig, ax = plt.subplots(figsize=(9, 5), subplot_kw={'facecolor': 'gray'})  # gray where there is no data, such as levels below ground
 
         ### Spines
         for side in ['top', 'right', 'bottom', 'left']:
@@ -137,8 +138,7 @@ for sel_month, mons in months_options.items():
         ax.set(xlim=[0, 90], ylim=[1000, 10])
 
         ### Custom color
-        cmap = plt.get_cmap('RdBu_r')
-        levels = np.arange(-2, 2.25, .25)
+        cmap, levels = plt.get_cmap('RdBu_r'), np.arange(-2, 2.25, .25)
         value_positions = np.concatenate([[levels[0] - .5], levels, [levels[-1] + .5]])
         norm = mcolors.BoundaryNorm(value_positions, cmap.N)
 

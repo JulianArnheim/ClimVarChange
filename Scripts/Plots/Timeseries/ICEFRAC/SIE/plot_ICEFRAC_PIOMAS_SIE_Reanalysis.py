@@ -3,8 +3,8 @@ Plot Northern Hemisphere (NH) mean Sea Ice Extent (SIE), the area of grid cells 
 
 Notes
 -----
-    Data : https://cds.climate.copernicus.eu/cdsapp#!/search?type=dataset
-    Data : https://psc.apl.uw.edu/research/projects/arctic-sea-ice-volume-anomaly/data/
+    Data : (ERA5) https://cds.climate.copernicus.eu/cdsapp#!/search?type=dataset
+    Data : (PIOMAS) https://psc.apl.uw.edu/research/projects/arctic-sea-ice-volume-anomaly/data/
     Author : Julian B Arnheim
 """
 
@@ -28,8 +28,7 @@ def annual_extent_anomaly(ICEFRAC, epoch):
     e2 = 1 - (R_polar**2 / R_eq**2)  # eccentricity^2
     lat_rad, lon_rad = np.deg2rad(ICEFRAC.latitude.values), np.deg2rad(ICEFRAC.longitude.values)
     dlat, dlon = np.abs(np.diff(lat_rad).mean()), np.abs(np.diff(lon_rad).mean())
-    Rm = R_eq * (1 - e2) / (1 - e2 * np.sin(lat_rad) ** 2) ** 1.5
-    Rp = R_eq / np.sqrt(1 - e2 * np.sin(lat_rad) ** 2)
+    Rm, Rp = R_eq * (1 - e2) / (1 - e2 * np.sin(lat_rad) ** 2) ** 1.5, R_eq / np.sqrt(1 - e2 * np.sin(lat_rad) ** 2)
     cell_area_obl = np.broadcast_to((Rm * Rp * np.cos(lat_rad) * dlat * dlon)[:, np.newaxis], (len(lat_rad), len(lon_rad)))
     cell_area_obl = xr.DataArray(cell_area_obl, coords=[ICEFRAC.latitude, ICEFRAC.longitude], dims=['latitude', 'longitude'])
     ice_extent_obl_mkm2 = cell_area_obl.where(ICEFRAC >= 15).sum(dim=['latitude', 'longitude']) / 1e12
@@ -65,7 +64,7 @@ print(f'\n---- Arctic Sea Ice Extent: ERA5 and PIOMAS ----\n')
 
 ### Load data
 era5 = xr.open_dataset(os.path.join(data_dir, f'ERA5_Global_{year_min}-{year_max}_ICEFRAC_Monthly.nc'))['siconc']
-piomas = xr.open_dataset(os.path.join(data_dir, f'PIOMAS_Arctic_{piomas_min}-{piomas_max}_SIC_Monthly.nc'))['SIC']
+piomas = xr.open_dataset(os.path.join(data_dir, f'PIOMAS_Arctic_{piomas_min}-{piomas_max}_SIC_Monthly.nc'))['SIE']  # computed on the native PIOMAS grid
 
 ### Figure design
 plt.rc('text', usetex=True)
@@ -77,11 +76,12 @@ plt.rc('ytick', color='dimgray')
 
 ### Process data
 ICEFRAC_era5 = era5.where(era5.latitude >= 30, drop=True) * 100
-ICEFRAC_piomas = piomas.where(piomas.latitude >= 30, drop=True) * 100
 
-### Calculate sea ice extent anomalies for each dataset
+### Calculate sea ice extent anomalies, ERA5 from its .25° grid and PIOMAS from the native-grid totals
 era5_anom, era5_baseline = annual_extent_anomaly(ICEFRAC_era5, epoch)
-piomas_anom, piomas_baseline = annual_extent_anomaly(ICEFRAC_piomas, epoch)
+piomas_annual = piomas.groupby('time.year').mean(dim='time')
+piomas_baseline = float(piomas_annual.sel(year=slice(epoch[0], epoch[1])).mean(dim='year'))
+piomas_anom = piomas_annual - piomas_baseline
 
 ### Create figure
 fig, ax = plt.subplots(figsize=(10, 6))

@@ -70,7 +70,8 @@ for sel_month, mons in months_options.items():
     ice_mask = SIT.sel(year=slice(epoch[0], epoch[1])).mean(dim='year') >= .15
     masked = mean_map.where(ice_mask)
     min_thickness = mean_map.min().compute().item()
-    mean_val = masked.weighted(np.cos(np.deg2rad(masked.latitude))).mean(dim=('latitude', 'longitude')).compute().item()
+    weights = np.cos(np.deg2rad(masked.latitude))
+    mean_val = masked.weighted(weights).mean(dim=('latitude', 'longitude')).compute().item()
     max_thickness = mean_map.max().compute().item()
     print(f'Global [Min/Mean/Max]: {min_thickness:.4f} / {mean_val:.4f} / {max_thickness:.4f} m')
 
@@ -132,8 +133,7 @@ for sel_month, mons in months_options.items():
     season_prefix = '' if text_months == 'ANNUAL' else f'{text_months} '
     plt.text(1, 1.04, rf'\textbf{{{season_prefix}{epoch[0]}–{epoch[1]}}}', fontsize=9, rotation='horizontal', ha='right', va='top', transform=ax.transAxes)
     annotation = rf'\textbf{{{mean_val:.2f} m}}'
-    plt.text(.02, .98, annotation, fontsize=9, rotation='horizontal', ha='left', va='top', transform=ax.transAxes,
-             bbox=dict(facecolor='w', edgecolor='k', boxstyle='round,pad=0.2'), zorder=6)
+    plt.text(.02, .98, annotation, fontsize=9, rotation='horizontal', ha='left', va='top', transform=ax.transAxes, bbox=dict(facecolor='w', edgecolor='k', boxstyle='round,pad=0.2'), zorder=6)
 
     ### Ensure outline is on top
     ax.add_patch(Rectangle((0, 0), 1, 1, transform=ax.transAxes, facecolor='none', edgecolor='k', linewidth=1.2, zorder=10))

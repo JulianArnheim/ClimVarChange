@@ -4,8 +4,8 @@ Niño 3.4 (5°N–5°S, 120°–170°W) SST anomalies (ONI from ERSSTv6, RONI fr
 
 Notes
 -----
-    Data : https://psl.noaa.gov/data/correlation/oni.data
-    Data : https://www.cpc.ncep.noaa.gov/data/indices/RONI.ascii.txt
+    Data : (NOAA) https://psl.noaa.gov/data/correlation/oni.data
+    Data : (NOAA) https://www.cpc.ncep.noaa.gov/data/indices/RONI.ascii.txt
     Author : Julian B Arnheim
 """
 

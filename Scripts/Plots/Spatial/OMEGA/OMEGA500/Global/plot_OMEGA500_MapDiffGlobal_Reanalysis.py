@@ -33,9 +33,9 @@ epoch_1, epoch_2 = (1941, 1970), (1991, 2020)
 
 print(f'\n---- Difference in 500 hPa Vertical Pressure Velocity (OMEGA500) ----\n')
 
-### Load data
-filename = os.path.join(data_dir, f'ERA5_Global_{year_min}-{year_max}_OMEGA500_Monthly.nc')
-datap = xr.open_dataset(filename)['OMEGA500']
+### Load mean surface pressure and OMEGA500 data
+surface_pressure = xr.open_dataset(os.path.join(data_dir, f'ERA5_Global_{year_min}-{year_max}_SP_Climatology.nc'))['SP']  # 1940–2025 mean surface pressure [hPa], masks points below ground
+datap = xr.open_dataset(os.path.join(data_dir, f'ERA5_Global_{year_min}-{year_max}_OMEGA500_Monthly.nc'))['OMEGA500'].where(surface_pressure >= 500)
 
 ### Month settings
 months_options = {'1. ANNUAL': list(range(1, 13)), '2. DJF': [12, 1, 2], '3. JJA': [6, 7, 8]}
@@ -82,7 +82,7 @@ for sel_month, mons in months_options.items():
 
     ### Create figure
     fig = plt.figure(figsize=(6, 4.5))
-    ax = fig.add_subplot(1, 1, 1, projection=ccrs.Robinson())
+    ax = fig.add_subplot(1, 1, 1, projection=ccrs.Robinson(), facecolor='gray')  # gray where there is no data, such as points below ground
     ax.set_xticks([])
     ax.xaxis.set_ticklabels(ax.xaxis.get_ticklabels(), fontsize=5)
     ax.coastlines()

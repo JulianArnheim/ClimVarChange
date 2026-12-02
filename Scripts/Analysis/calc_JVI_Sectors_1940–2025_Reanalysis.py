@@ -24,15 +24,15 @@ def compute_monthly_jet_variability(monthly_data, lon_range):
     near_mean_mask = ((np.abs(dataz - daily_mean_3d)) <= 5).astype(int)
     ### Jet latitude cumulative distribution function (CDF) pooled over all days of the month
     monthly_mean_counts = near_mean_mask.sum(dim='longitude').mean(dim='time')
+    if monthly_mean_counts.sum() == 0:  # no grid point within ±5 m of the mean height on any day, so the CDF is undefined
+        return np.nan
     norm_prob = monthly_mean_counts / monthly_mean_counts.sum()  # normalize
     sort_indices = np.argsort(norm_prob['latitude'].values)
     lats_sorted = norm_prob['latitude'].values[sort_indices]
     cum_prob = np.cumsum(norm_prob.values[sort_indices])
     ### Latitude range containing central 95% of the CDF
-    high_thresh = .975
-    low_thresh = .025
-    upper_lat = lats_sorted[np.argmax(cum_prob >= high_thresh)]
-    lower_lat = lats_sorted[np.argmax(cum_prob >= low_thresh)]
+    high_thresh, low_thresh = .975, .025
+    upper_lat, lower_lat = lats_sorted[np.argmax(cum_prob >= high_thresh)], lats_sorted[np.argmax(cum_prob >= low_thresh)]
     JVI = upper_lat - lower_lat
     return JVI
 

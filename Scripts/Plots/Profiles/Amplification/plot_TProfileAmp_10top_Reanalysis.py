@@ -44,12 +44,13 @@ epoch_2 = (1991, 2020)
 print(f'\n---- Arctic Amplification ----\n')
 
 ### Load data
+surface_pressure = xr.open_dataset(os.path.join(data_dir, f'ERA5_Global_{year_min}-{year_max}_SP_Climatology.nc'))['SP']  # 1940–2025 mean surface pressure [hPa], masks levels below ground
 datat = []
 for start_year in range(year_min, 2030, 10):
     end_year = min(start_year + 9, year_max)
     filename = os.path.join(data_dir, f'ERA5_Global_{start_year}-{end_year}_TProfile_Monthly.nc')
     if os.path.exists(filename):
-        ds = xr.open_dataset(filename, chunks={'time': 12, 'latitude': 16, 'level': 10}).astype(np.float32)
+        ds = xr.open_dataset(filename, chunks={'time': 12, 'latitude': 16, 'level': 10}).astype(np.float32).where(lambda x: x['level'] <= surface_pressure)
         datat.append(ds)
         print(f'Loaded: {start_year}–{end_year}')
 if datat:
@@ -104,8 +105,7 @@ for sel_month, mons in months_options.items():
             ### Amplification calculation from the zonal mean change in the latitude-pressure plane
             period_1 = datat_mean_profile.sel(year=slice(epoch_1[0], epoch_1[1])).chunk({'latitude': 15})
             period_2 = datat_mean_profile.sel(year=slice(epoch_2[0], epoch_2[1])).chunk({'latitude': 15})
-            mean_profile_1 = period_1.mean(dim='year')
-            mean_profile_2 = period_2.mean(dim='year')
+            mean_profile_1, mean_profile_2 = period_1.mean(dim='year'), period_2.mean(dim='year')
             mean_diff_profile = mean_profile_2 - mean_profile_1
 
             ### All-latitude mean change by pressure level
@@ -132,7 +132,7 @@ for sel_month, mons in months_options.items():
         plt.rc('ytick', color='dimgray', labelcolor='k')
 
         ### Create figure
-        fig, ax = plt.subplots(figsize=(9, 5))
+        fig, ax = plt.subplots(figsize=(9, 5), subplot_kw={'facecolor': 'gray'})  # gray where there is no data, such as levels below ground
         plt.xticks(fontname='Avant Garde')
         plt.yticks(fontname='Avant Garde')
 
